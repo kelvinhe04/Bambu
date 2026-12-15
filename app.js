@@ -441,6 +441,7 @@ function rAprender() {
       <textarea id="myS" placeholder="${L === 'zh' ? '用这个词写一句话…' : 'Write your own sentence…'}">${esc(S.notes[w.id] || '')}</textarea>
       <div class="row" style="margin-top:8px"><button class="btn sm" id="aiFix">${ic('spark')}Corregir mi oración</button></div>
       <div class="ai" id="aiFixOut"></div>
+      ${L === 'zh' && [...w.h].some(isHan) ? `<div class="wrstep" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)"><div class="eyebrow">${ic('brush', 'width:16px;height:16px;vertical-align:-3px')} Escríbela</div><p class="small mute" id="lwinfo" style="margin:4px 0 8px">${lwDone[w.id] ? '¡Hecho! Ya la escribiste de memoria. Puedes repetir si quieres.' : 'Primero calca cada carácter con la guía y luego escríbelo de memoria. Así se fija la forma.'}</p><div class="box" id="lbox" hidden>${gridSVG()}<div class="hw" id="lhw"></div></div><div class="row" style="justify-content:center;margin-top:8px"><button class="btn sm ${lwDone[w.id] ? '' : 'pri'}" id="lwGo">${ic('brush')}${lwDone[w.id] ? 'Repetir' : 'Empezar a escribir'}</button>${lwDone[w.id] ? '' : '<button class="btn sm ghost" id="lwSkip">Saltar</button>'}</div></div>` : ''}
       <div class="row" style="margin-top:16px">${card(w.id) ? `<span class="tag jade">${ic('check', 'width:14px;height:14px')} En tu repaso</span>` : `<button class="btn pri" id="toSrs">${ic('plus')}Aprendida: pasar a repaso</button><button class="btn" id="known">Ya la sabía</button>`}<span class="sp"></span><button class="btn ghost" id="nextW">Siguiente ${ic('right')}</button></div>
     </div>
   </div>` : ''}`;
@@ -461,6 +462,27 @@ function rAprender() {
   const ts = $('#toSrs'); if (ts) ts.onclick = () => { addCard(w.id); toast('Lista. Ya está en Repasar para que la recuerdes.'); selW = Math.min(selW + 1, dw.length - 1); render(); };
   const kn = $('#known'); if (kn) kn.onclick = () => { addCard(w.id, true); selW = Math.min(selW + 1, dw.length - 1); render(); };
   $('#nextW').onclick = () => { selW = (selW + 1) % dw.length; rAprender(); };
+  const lg = $('#lwGo'); if (lg) lg.onclick = () => learnWrite(w);
+  const lsk = $('#lwSkip'); if (lsk) lsk.onclick = () => { lwDone[w.id] = 'skip'; $('#lwinfo').textContent = 'Saltaste la escritura. Volverá en tus repasos.'; lsk.remove(); };
+}
+/* Escribir dentro de Aprender: por cada carácter, calcar con guía y luego de memoria */
+const lwDone = {};
+function learnWrite(w) {
+  const chars = [...w.h].filter(isHan), box = $('#lbox'), info = $('#lwinfo'); if (!box || !chars.length) return;
+  box.hidden = false; const sk = $('#lwSkip'); if (sk) sk.remove();
+  let k = 0, guide = true, miss = 0;
+  ensureStrokes(chars).then(() => {
+    const size = box.clientWidth || 280;
+    const step = () => {
+      if (!$('#lbox')) return;
+      if (k >= chars.length) { lwDone[w.id] = true; logAdd('s', chars.length); info.textContent = miss ? `Listo. Lo escribiste de memoria con ${miss} errores; repite si quieres dejarlo limpio.` : '¡Perfecto! Lo escribiste de memoria sin errores.'; if (!miss) confetti(); const g = $('#lwGo'); if (g) { g.classList.remove('pri'); g.lastChild.textContent = 'Repetir'; } speak(w.h, 'zh'); return; }
+      const c = chars[k], tag = chars.length > 1 ? `Carácter ${k + 1} de ${chars.length} (${c}): ` : '';
+      info.textContent = tag + (guide ? 'cálcalo siguiendo el contorno.' : 'ahora escríbelo de memoria. Tras 3 fallos verás una pista.');
+      const wr = makeWriter($('#lhw'), c, size, { showOutline: guide }); if (!wr) { k++; guide = true; return step(); }
+      wr.quiz({ showHintAfterMisses: guide ? 1 : 3, onMistake: () => { if (!guide) miss++; }, onComplete: () => { if (guide) guide = false; else { k++; guide = true; } setTimeout(step, 450); } });
+    };
+    step();
+  });
 }
 
 /* ===== REPASAR ===== */
@@ -481,10 +503,14 @@ function rRepasar() {
   const w = wordById(rv.cur.id); if (!w) { delete S.srs[rv.cur.id]; save(); rv.cur = null; return rRepasar(); }
   const c = S.srs[w.id];
   if (!rv.cur.mode) {
-    const modes = L === 'zh' ? (w.s ? ['ver', 'frase', 'pinyin', 'oir', 'escribir'] : ['ver', 'pinyin', 'oir', 'escribir']) : ['ver', 'producir', 'oir'];
-    let m = modes[(c.r + c.l + w.i) % modes.length];
-    if (m === 'escribir' && [...w.h].filter(isHan).length > 3) m = 'ver';
-    rv.cur.mode = c.r === 0 && c.l === 0 ? 'ver' : m;
+    const n = c.r + c.l, han = [...w.h].some(isHan);
+    let m;
+    if (L === 'zh') {
+      /* En chino, cada dos repasos uno es escribir de memoria (carácter por carácter) */
+      const others = w.s ? ['ver', 'frase', 'pinyin', 'oir'] : ['ver', 'pinyin', 'oir'];
+      m = han && n % 2 === 1 ? 'escribir' : others[(Math.floor(n / 2) + w.i) % others.length];
+    } else { const modes = ['ver', 'producir', 'oir']; m = modes[(n + w.i) % modes.length]; }
+    rv.cur.mode = n === 0 ? 'ver' : m;
   }
   const mode = rv.cur.mode, shown = rv.cur.shown;
   const label = { ver: L === 'zh' ? '¿Cómo se lee y qué significa?' : 'What does it mean?', pinyin: 'Escribe el pinyin (con números o tildes: ban4 o bàn)', oir: L === 'zh' ? 'Escucha y elige la palabra' : 'Listen and type what you hear', escribir: 'Escribe los caracteres con sus trazos', producir: w.s ? 'Complete the sentence' : 'Write the English word or expression', frase: '¿Qué palabra falta en tu frase?' }[mode];
