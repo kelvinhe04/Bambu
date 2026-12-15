@@ -1270,7 +1270,7 @@ function saveMined(lang, items, sentence, st) {
 function openAdd(pre) {
   ad = { lang: S.lang, text: '', toks: [], sel: new Set(), charMode: false, edit: {}, st: '', saved: [], busy: false };
   if (pre) Object.assign(ad, pre);
-  drawAdd(); $('#dlg').showModal(); setTimeout(() => { const t = $('#adText'); if (t && !ad.text) t.focus(); }, 40);
+  $('#dlgin').innerHTML = ''; drawAdd(); $('#dlg').showModal(); setTimeout(() => { const t = $('#adText'); if (t && !ad.text) t.focus(); }, 40);
 }
 function adGroups() {
   const g = []; let cur = null;
@@ -1292,10 +1292,7 @@ async function retok() {
 }
 function drawAdd() {
   const L = ad.lang, groups = adGroups(), noAI = inClaude() || !aiReady();
-  $('#dlgin').innerHTML = `<div class="row"><h2 class="sp" style="margin:0">Agregar desde una frase</h2><button class="icon" id="adx" aria-label="Cerrar">${ic('x')}</button></div>
-  <div class="row" style="margin-top:10px"><div class="seg" role="group" aria-label="Idioma de la frase"><button class="hz" data-al="zh" aria-pressed="${L === 'zh'}">中文</button><button data-al="en" aria-pressed="${L === 'en'}">English</button></div><span class="small mute sp">${L === 'zh' ? 'Pinyin y significado salen del diccionario.' : 'The app keeps the whole sentence for context.'}</span></div>
-  <label for="adText">1. Pega la frase donde la encontraste</label>
-  <textarea id="adText" class="${L === 'zh' ? 'hz' : ''}" style="min-height:70px;font-size:18px" placeholder="${L === 'zh' ? '例：我们要把这个计划落实到每个人。' : 'Ex.: She couldn’t fathom why the deal fell through.'}">${esc(ad.text)}</textarea>
+  const restHTML = `
   ${ad.toks.length ? `<label>2. Toca las palabras que no sabes</label>
   <div class="toks ${L === 'zh' ? 'hz' : ''}" id="adToks">${ad.toks.map((tk, i) => tk.w ? `<button class="tok ${ad.sel.has(i) ? 'on' : ''}" data-t="${i}">${esc(tk.t)}</button>` : `<span class="sep">${esc(tk.t)}</span>`).join('')}</div>
   <div class="row" style="margin-top:8px"><button class="btn sm" id="adAll">${ic('plus')}Guardar la frase completa</button><span class="xs mute">como una sola tarjeta</span></div>
@@ -1314,12 +1311,27 @@ function drawAdd() {
   ${inClaude() ? '<p class="xs mute" style="margin-top:6px">La IA gratis solo funciona en la versión de tu computadora. Aquí el diccionario llena lo que puede y tú escribes el resto.</p>' : !aiReady() ? '<p class="xs mute" style="margin-top:6px">Conecta Groq o Gemini en Ajustes para completar significados y traducciones con IA.</p>' : ''}
   <div class="ai" id="adOut"></div>` : (ad.toks.length ? '' : `<div class="row" style="margin-top:10px"><button class="btn pri" id="adGo">Siguiente</button></div>`)}
   ${ad.saved.length ? `<div class="soft" style="margin-top:14px;padding:10px 14px"><b>Guardadas ahora:</b> <span class="${L === 'zh' ? 'hz' : ''}">${ad.saved.map(esc).join(' · ')}</span><div class="xs mute">Ya están en Repasar con su frase. Pega otra frase arriba para seguir.</div><button class="btn sm" data-go="mias" style="margin-top:8px">${ic('bookmark')}Ver Mis palabras</button></div>` : ''}`;
-  $('#adx').onclick = () => { $('#dlg').close(); render(); };
-  $$('[data-al]').forEach(b => b.onclick = () => { ad.lang = b.dataset.al; ad.edit = {}; retok(); });
-  const ta = $('#adText'); let tmr;
-  let comp = false; ta.addEventListener('compositionstart', () => { comp = true; }); ta.addEventListener('compositionend', () => { comp = false; ta.oninput(); });
-  ta.oninput = () => { ad.text = ta.value; if (comp) return; const l2 = sentLang(ta.value); if (ta.value.trim() && l2 !== ad.lang) ad.lang = l2; clearTimeout(tmr); tmr = setTimeout(async () => { if (comp) return; const pos = ta.selectionStart; await retok(); const t2 = $('#adText'); t2.focus(); t2.setSelectionRange(pos, pos); }, 700); };
-  ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); clearTimeout(tmr); retok(); } };
+  let ta = $('#dlgin #adText');
+  if (!ta) {
+    $('#dlgin').innerHTML = `<div class="row"><h2 class="sp" style="margin:0">Agregar desde una frase</h2><button class="icon" id="adx" aria-label="Cerrar">${ic('x')}</button></div>
+  <div class="row" style="margin-top:10px"><div class="seg" role="group" aria-label="Idioma de la frase"><button class="hz" data-al="zh" aria-pressed="${L === 'zh'}">中文</button><button data-al="en" aria-pressed="${L === 'en'}">English</button></div><span class="small mute sp" id="adHint">${L === 'zh' ? 'Pinyin y significado salen del diccionario.' : 'The app keeps the whole sentence for context.'}</span></div>
+  <label for="adText">1. Pega la frase donde la encontraste</label>
+  <textarea id="adText" class="${L === 'zh' ? 'hz' : ''}" style="min-height:70px;font-size:18px" placeholder="${L === 'zh' ? '例：我们要把这个计划落实到每个人。' : 'Ex.: She couldn’t fathom why the deal fell through.'}">${esc(ad.text)}</textarea><div id="adDyn"></div>`;
+    ta = $('#adText'); let tmr, comp = false;
+    $('#adx').onclick = () => { $('#dlg').close(); render(); };
+    $$('[data-al]').forEach(b => b.onclick = () => { ad.lang = b.dataset.al; ad.edit = {}; retok(); });
+    ta.addEventListener('compositionstart', () => { comp = true; });
+    ta.addEventListener('compositionend', () => { comp = false; ta.oninput(); });
+    ta.oninput = () => { ad.text = ta.value; if (comp) return; const l2 = sentLang(ta.value); if (ta.value.trim() && l2 !== ad.lang) ad.lang = l2; clearTimeout(tmr); tmr = setTimeout(() => { if (!comp) retok(); }, 600); };
+    ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !comp) { e.preventDefault(); clearTimeout(tmr); retok(); } };
+  } else {
+    $$('[data-al]').forEach(b => b.setAttribute('aria-pressed', b.dataset.al === L));
+    ta.className = L === 'zh' ? 'hz' : '';
+    ta.placeholder = L === 'zh' ? '例：我们要把这个计划落实到每个人。' : 'Ex.: She couldn’t fathom why the deal fell through.';
+    const hn = $('#adHint'); if (hn) hn.textContent = L === 'zh' ? 'Pinyin y significado salen del diccionario.' : 'The app keeps the whole sentence for context.';
+    if (document.activeElement !== ta && ta.value !== ad.text) ta.value = ad.text;
+  }
+  $('#adDyn').innerHTML = restHTML;
   const go = $('#adGo'); if (go) go.onclick = () => retok();
   const tk = $('#adToks'); if (tk) tk.onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const i = +b.dataset.t; ad.whole = false; ad.sel.has(i) ? ad.sel.delete(i) : ad.sel.add(i); drawAdd(); };
   const aal = $('#adAll'); if (aal) aal.onclick = () => { const ws = ad.toks.map((t, i) => t.w ? i : -1).filter(i => i >= 0); if (!ws.length) return; ad.sel = new Set(ws); ad.whole = true; drawAdd(); const b2 = $('#adSave'); if (b2) b2.scrollIntoView({ block: 'center' }); };
@@ -1338,7 +1350,7 @@ function drawAdd() {
     const gs = adGroups(); if (!gs.length) return;
     saveMined(L, gs, ad.text, ad.st); miLang = L; miTab = 'mias';
     ad.saved.push(...gs.map(x => x.h)); toast(gs.length === 1 ? 'Guardada con su frase. Ya está en Repasar.' : gs.length + ' palabras guardadas con su frase. Ya están en Repasar.');
-    Object.assign(ad, { text: '', toks: [], sel: new Set(), edit: {}, st: '', charMode: false, whole: false }); drawAdd(); renderNav(); setTimeout(() => $('#adText') && $('#adText').focus(), 30);
+    Object.assign(ad, { text: '', toks: [], sel: new Set(), edit: {}, st: '', charMode: false, whole: false }); const tx = $('#adText'); if (tx) tx.value = ''; drawAdd(); renderNav(); setTimeout(() => $('#adText') && $('#adText').focus(), 30);
   };
   const ab = $('#adAI'); if (ab) ab.onclick = async () => {
     const gs = adGroups(); if (!gs.length || ad.busy) return; ad.busy = true; ab.disabled = true; $('#adOut').innerHTML = SHIM;
@@ -1658,6 +1670,8 @@ function exportAnki() {
 /* ===== App instalable (solo en la versión local o publicada) ===== */
 if ('serviceWorker' in navigator && !inClaude() && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
+  let swReloaded = false; const hadCtl = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !swReloaded) { swReloaded = true; location.reload(); } });
 }
 
 /* ===== Inicio ===== */

@@ -481,6 +481,15 @@ dialog .in{padding:24px;max-height:88vh;max-height:88dvh}
 }
 .about summary{cursor:pointer;font-weight:650;font-size:14px;color:var(--mute)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Contraste: rellenos rojos con texto blanco legibles en claro y oscuro (AA), y estados que no se pierden al pasar el mouse */
+:root{--redfill:light-dark(#c8102e,#d3172f)}
+.btn.pri,.btn.pri:hover,.badge,.seal,.addtop,.msg.u,.mic,.opts button.bad,.tones button.bad,.toks .tok.on,.toks .tok.on:hover,.chip[aria-pressed=true],.chip[aria-pressed=true]:hover{background:var(--redfill);border-color:var(--redfill);color:#fff}
+.btn.pri:hover{filter:brightness(1.08)}
+.hero .btn,.hero .btn:hover{background:#fff;color:#8f1023;border-color:#fff;box-shadow:0 3px 0 #0000003d}
+.hero .btn:hover{background:#fff1f2}
+.hero .btn.ghost,.hero .btn.ghost:hover{background:#ffffff1a;color:#fff;border-color:#ffffff59;box-shadow:none}
+.hero .btn.ghost:hover{background:#ffffff2e}
+.hero .btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
 </style>
 </head>
 <body>

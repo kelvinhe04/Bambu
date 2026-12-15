@@ -1,5 +1,5 @@
 /* Bambú: guarda la app para usarla sin internet (la IA sí necesita conexión, salvo Ollama local) */
-const CACHE = 'ritmo-v10';
+const CACHE = 'ritmo-v11';
 const CORE = ['./', 'index.html', 'app.js', 'words.js', 'hanzi-writer.min.js', 'icon.svg', 'manifest.webmanifest'];
 // Datos grandes que casi no cambian: primero desde la caché. El resto (página y código): primero desde internet.
 const DATA = /\/(dict-zh-|strokes-|ex-|aud-zh|grammar-zh|hanzi-writer)/;
@@ -12,6 +12,6 @@ self.addEventListener('fetch', e => {
   if (DATA.test(u.pathname)) {
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(save)));
   } else {
-    e.respondWith(fetch(e.request).then(save).catch(() => caches.match(e.request)));
+    e.respondWith((e.request.mode === 'navigate' ? fetch(e.request) : fetch(e.request, { cache: 'no-cache' })).then(save).catch(() => caches.match(e.request)));
   }
 });
