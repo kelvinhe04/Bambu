@@ -16,7 +16,7 @@ const DEF = {
   v: 1, setup: false, lang: 'zh',
   tracks: { zh: { on: true, level: '1-3', day: 1, per: 70 }, en: { on: true, level: 'NAWL', day: 1, per: 15 } },
   exam: { zh: 'HSK 4', en: 'TOEFL iBT' },
-  srs: {}, notes: {}, mn: {}, mean: {}, log: {}, custom: { zh: [], en: [] }, tones: {}, best: {}, gram: {}, theme: 'auto', cele: '',
+  srs: {}, notes: {}, mn: {}, mean: {}, log: {}, custom: { zh: [], en: [] }, myPer: 5, myToday: {}, tones: {}, best: {}, gram: {}, theme: 'auto', cele: '',
   ai: { provider: 'groq', ollamaUrl: 'http://localhost:11434', ollamaModel: 'qwen2.5:7b', groqKey: '', groqModel: 'llama-3.3-70b-versatile', geminiKey: '', geminiModel: 'gemini-2.5-flash' },
   voice: { rate: 0.9, engine: 'auto', zhV: '', enV: '', gVoice: 'Kore', gModel: 'gemini-2.5-flash-preview-tts' }, t: 0
 };
@@ -594,13 +594,15 @@ function extLinks(w) {
 }
 function rAprender() {
   const L = S.lang, t = S.tracks[L]; if (learnDay === null || learnDay > maxDay(L)) learnDay = t.day;
-  const dw = dayWords(L, learnDay); if (selW >= dw.length) selW = 0;
+  const base = dayWords(L, learnDay), baseDone = base.length > 0 && base.every(x => card(x.id)), onToday = learnDay === t.day && t.level !== 'mia';
+  const extra = onToday && baseDone ? myBatch(L) : [], waiting = onToday && !baseDone && myPerDay() ? Math.min(myPerDay(), myQueue(L).length) : 0;
+  const dw = base.concat(extra); if (selW >= dw.length) selW = 0;
   const w = dw[selW], got = dw.filter(x => card(x.id)).length;
   $('#v-aprender').innerHTML = `
   <div class="head"><div class="sp"><div class="eyebrow">${esc(levelName(L, t.level))}</div><h1>Aprender · Día ${learnDay}</h1></div>
     <div class="row"><button class="btn sm" data-act="add">${ic('plus')}Agregar</button><button class="icon" id="dPrev" aria-label="Día anterior">${ic('left')}</button><button class="icon" id="dNext" aria-label="Día siguiente">${ic('right')}</button></div></div>
-  <div class="sess"><span class="small mute">${got} de ${dw.length} en repaso</span><div class="meter jade"><i style="width:${dw.length ? 100 * got / dw.length : 0}%"></i></div></div>
-  <div class="words" id="wl">${dw.map((x, i) => `<button class="w ${card(x.id) ? 'done' : ''} ${i === selW ? 'sel' : ''}" data-i="${i}">${L === 'zh' ? `${zhBlock(x.h, x.py, 'h', '', 'small')}` : `<div class="en">${esc(x.h)}</div>`}<div class="m">${esc(x.m)}</div></button>`).join('') || '<p class="mute">Esta lista está vacía. Elige otra en Ajustes.</p>'}</div>
+  <div class="sess"><span class="small mute">${got} de ${dw.length} en repaso${waiting ? ` · luego ${waiting} de tu lista` : ''}</span><div class="meter jade"><i style="width:${dw.length ? 100 * got / dw.length : 0}%"></i></div></div>
+  <div class="words" id="wl">${dw.map((x, i) => `${extra.length && i === base.length ? `<div class="wsep"><b>Tus palabras de hoy</b><span class="small mute">De tu lista. Las del ${L === 'zh' ? 'HSK' : 'inglés'} de hoy ya están.</span></div>` : ''}<button class="w ${card(x.id) ? 'done' : ''} ${i === selW ? 'sel' : ''}" data-i="${i}">${L === 'zh' ? `${zhBlock(x.h, x.py, 'h', '', 'small')}` : `<div class="en">${esc(x.h)}</div>`}<div class="m">${esc(x.m)}</div></button>`).join('') || '<p class="mute">Esta lista está vacía. Elige otra en Ajustes.</p>'}</div>
   ${w ? `<div class="detail">
     <div class="card">
       ${L === 'zh' ? `${zhBlock(w.h, w.py, 'bigh', '', 'bigpy')}<div class="mini" id="minis">${[...w.h].filter(isHan).map(c => `<div data-c="${esc(c)}" title="Ver trazos"></div>`).join('')}</div><p class="xs mute" style="text-align:center">Toca un carácter para ver el orden de trazos.</p>`
@@ -638,8 +640,8 @@ function rAprender() {
   $('#aiMn').onclick = e => aiInto($('#aiOut'), [{ role: 'user', content: `Dame un truco de memoria breve y visual para recordar ${who}. ${L === 'zh' ? 'Separa los componentes o radicales de cada carácter, crea una pequeña historia con ellos y una ayuda para el tono.' : 'Use a vivid image or sound-alike in Spanish, plus one short example sentence.'} Máximo 6 líneas.` }], e.currentTarget);
   $('#aiEx').onclick = e => aiInto($('#aiOut'), [{ role: 'user', content: L === 'zh' ? `Explica ${who} con esta estructura fija: 1) pinyin completo; 2) traducción al español y al inglés; 3) desglose carácter por carácter con pinyin de cada uno; 4) significado de cada bloque o palabra; 5) contexto de uso (coloquial, formal o de internet); 6) dos oraciones naturales de nivel ${levelName('zh', t.level)} con pinyin y traducción.` : `Explain ${who}: simple English definition, Spanish translation, register (formal/informal), common collocations, and two natural example sentences with Spanish translation.` }], e.currentTarget);
   $('#aiFix').onclick = e => { const s = $('#myS').value.trim(); if (!s) { toast('Escribe primero tu oración.'); return; } aiInto($('#aiFixOut'), [{ role: 'user', content: `Corrige mi oración usando ${who}: "${s}". Di si es natural, muestra la versión corregida${L === 'zh' ? ' con pinyin' : ''}, explica cada error en una línea y da una alternativa más natural.` }], e.currentTarget); };
-  const ts = $('#toSrs'); if (ts) ts.onclick = () => { addCard(w.id); toast('Lista. Ya está en Repasar para que la recuerdes.'); selW = Math.min(selW + 1, dw.length - 1); render(); };
-  const kn = $('#known'); if (kn) kn.onclick = () => { addCard(w.id, true); selW = Math.min(selW + 1, dw.length - 1); render(); };
+  const ts = $('#toSrs'); if (ts) ts.onclick = () => { addCard(w.id); toast('Lista. Ya está en Repasar para que la recuerdes.'); selW = Math.min(selW + 1, dw.length - 1); if (onToday && !baseDone && base.every(x => card(x.id)) && myBatch(L).length) { selW = base.length; toast('Terminaste las de hoy. Siguen tus palabras.'); } render(); };
+  const kn = $('#known'); if (kn) kn.onclick = () => { addCard(w.id, true); selW = Math.min(selW + 1, dw.length - 1); if (onToday && !baseDone && base.every(x => card(x.id)) && myBatch(L).length) { selW = base.length; toast('Terminaste las de hoy. Siguen tus palabras.'); } render(); };
   $('#nextW').onclick = () => { selW = (selW + 1) % dw.length; rAprender(); };
   const lg = $('#lwGo'); if (lg) lg.onclick = () => learnWrite(w);
   if (L === 'zh') { zhCharsInto($('#zhChars'), w); exInto($('#zhEx'), w, 3); }
@@ -1267,6 +1269,94 @@ function saveMined(lang, items, sentence, st) {
   }
   searchIdx = null; save(); return ids;
 }
+/* ===== Tu lista propia: cola diaria e importación ===== */
+function myPerDay() { const n = S.myPer; return n === undefined || n === null ? 5 : +n || 0; }
+function bundledTwin(lang, h) { if (lang === 'zh') { const b = bundledZh().get(h); return b ? idOf('zh', b.lv, b.i) : null; } const b = bundledEn().get(enKey(h)); return b ? idOf('en', b.lv, b.i) : null; }
+function myQueue(lang) { return mineRows(lang).filter(w => !card(w.id) && !(bundledTwin(lang, w.h) && card(bundledTwin(lang, w.h)))); }
+function myBatch(lang) {
+  const per = myPerDay(); if (!per || S.tracks[lang].level === 'mia') return [];
+  S.myToday = S.myToday || {}; let b = S.myToday[lang]; const tk = todayKey();
+  if (!b || b.d !== tk || b.n !== per) {
+    const keep = b && b.d === tk ? b.ids.filter(id => card(id)).slice(0, per) : [];
+    b = S.myToday[lang] = { d: tk, n: per, ids: keep.concat(myQueue(lang).filter(w => !keep.includes(w.id)).slice(0, per - keep.length).map(w => w.id)) }; save();
+  }
+  return b.ids.map(wordById).filter(Boolean);
+}
+const PYCH = 'a-zA-Zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜüv0-9\'';
+function parseImportLine(raw) {
+  let l = String(raw || '').replace(/\*\*/g, '').replace(/^\s*(?:[-*•·▪◦]|\d+[.)])\s+/, '').trim();
+  if (!l || l.length > 240 || /^#/.test(l)) return null;
+  const tab = l.split('\t').map(x => x.trim());
+  if (/^[㐀-鿿]/.test(l)) {
+    if (tab.length > 1) { const pyish = tab[1] && /^[\sa-zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü0-9']+$/i.test(tab[1]) && /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ1-5]/i.test(tab[1]); return { lang: 'zh', h: tab[0].replace(/[^㐀-鿿…]/g, ''), py: pyish ? tab[1] : '', m: pyish ? (tab[2] || '') : (tab[1] || ''), s: '', st: '' }; }
+    const m = l.match(new RegExp('^([\\u3400-\\u9fff…]+)\\s*[(（]?\\s*([' + PYCH + ' ]*?)\\s*[)）]?\\s*(?:[:：=\\-–—→]+\\s*(.*))?$'));
+    if (!m) { const h = (l.match(/^[㐀-鿿]+/) || [''])[0]; return h ? { lang: 'zh', h, py: '', m: '', s: '', st: '' } : null; }
+    let py = (m[2] || '').trim(), mean = (m[3] || '').trim();
+    if (py && !/[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ1-5]/i.test(py)) { mean = mean ? py + ' ' + mean : py; py = ''; }
+    return { lang: 'zh', h: m[1], py, m: mean, s: '', st: '' };
+  }
+  if (/[㐀-鿿]/.test(l)) return null;
+  let h = l, mean = '';
+  if (tab.length > 1) { h = tab[0]; mean = tab[1] || ''; }
+  else { const k = l.search(/\s[-–—=:]\s|:\s|\s→\s/); if (k > 0) { h = l.slice(0, k); mean = l.slice(k).replace(/^\s*[-–—=:→]\s*/, ''); } }
+  h = h.replace(/[.:;,]+$/, '').trim();
+  if (!/^[A-Za-z]/.test(h) || h.split(/\s+/).length > 7 || h.length > 60) return null;
+  if (!mean && h.split(/\s+/).length > 4) return null;
+  return { lang: 'en', h, m: mean.trim(), s: '', st: '' };
+}
+function parseImport(text) {
+  const out = { zh: [], en: [] };
+  try { const j = JSON.parse(text); if (j && (Array.isArray(j.zh) || Array.isArray(j.en))) { (j.zh || []).forEach(r => Array.isArray(r) && r[0] && out.zh.push({ lang: 'zh', h: String(r[0]), py: String(r[1] || ''), m: String(r[2] || ''), s: String(r[3] || ''), st: String(r[4] || '') })); (j.en || []).forEach(r => Array.isArray(r) && r[0] && out.en.push({ lang: 'en', h: String(r[0]), m: String(r[1] || ''), s: String(r[2] || ''), st: String(r[3] || '') })); return out; } } catch (e) {}
+  String(text || '').split(/\r?\n/).forEach(line => { const x = parseImportLine(line); if (x && x.h) out[x.lang].push(x); });
+  return out;
+}
+async function planImport(text) {
+  const p = parseImport(text), res = { zh: [], en: [], dup: 0, had: 0, fill: 0 };
+  const hans = p.zh.filter(x => !x.py || !x.m).map(x => x.h).join('');
+  if (hans) await loadDict(hans);
+  for (const L of ['zh', 'en']) {
+    const key = h => L === 'en' ? h.toLowerCase().trim() : h.trim(), seen = new Set();
+    const mine = new Map((S.custom[L] || []).map((r, i) => r && r[0] ? [key(r[0]), i] : null).filter(Boolean));
+    const inSrs = new Set(Object.keys(S.srs).filter(k => k.startsWith(L + '|')).map(wordById).filter(Boolean).map(w => key(w.h)));
+    for (const x of p[L]) {
+      const k = key(x.h); if (!k) continue;
+      if (seen.has(k)) { res.dup++; continue; } seen.add(k);
+      if (inSrs.has(k) || mine.has(k)) { res.had++; continue; }
+      if (L === 'zh' && (!x.py || !x.m)) { const d = lookupZh(x.h); if (!x.py && d.py && !d.py.includes('?')) { x.py = d.py; res.fill++; } if (!x.m && d.m) { x.m = d.m; res.fill++; } }
+      if (L === 'en' && !x.m) { const d = lookupEn(x.h); if (d.m) { x.m = d.m; res.fill++; } }
+      res[L].push(x);
+    }
+  }
+  return res;
+}
+function doImport(res) {
+  for (const L of ['zh', 'en']) { const C = S.custom[L] = S.custom[L] || []; res[L].forEach(x => C.push(L === 'zh' ? [x.h, numToMarks(x.py || '').trim(), x.m || '', x.s || '', x.st || ''] : [x.h, x.m || '', x.s || '', x.st || ''])); }
+  if (S.myToday) { delete S.myToday.zh; delete S.myToday.en; }
+  searchIdx = null; save();
+}
+function openImport() {
+  let plan = null;
+  $('#dlgin').innerHTML = `<div class="row"><h2 class="sp">Importar tu lista</h2><button class="icon" id="imx" aria-label="Cerrar">${ic('x')}</button></div>
+  <p class="small mute">Elige el archivo de tu lista (.json o .txt) o pega tus palabras, una por línea. Sirve “word - significado”, “**word**: significado”, “词 cí - significado” o solo la palabra. Completo pinyin y significado con el diccionario cuando falten.</p>
+  <label for="imFile">Archivo</label><input type="file" id="imFile" accept=".json,.txt,.csv,.tsv,.md,text/plain,application/json">
+  <label for="imText">O pega aquí</label><textarea id="imText" style="min-height:140px" placeholder="Wary - cauteloso, receloso&#10;催 cuī - apresurar, meter prisa"></textarea>
+  <div class="row" style="margin-top:10px"><button class="btn pri" id="imGo">Revisar</button><span class="small mute" id="imSt"></span></div>
+  <div id="imOut" style="margin-top:12px"></div>`;
+  const run = async text => {
+    $('#imSt').textContent = 'Leyendo…'; plan = await planImport(text); $('#imSt').textContent = '';
+    const n = plan.zh.length + plan.en.length, per = myPerDay();
+    const prev = (L, xs) => xs.slice(0, 6).map(x => `<div class="small"><b class="${L === 'zh' ? 'hz' : ''}">${esc(x.h)}</b> ${L === 'zh' ? esc(x.py || '') : ''} · ${x.m ? esc(x.m) : '<span class="mute">sin significado</span>'}</div>`).join('');
+    $('#imOut').innerHTML = n ? `<div class="card"><p style="margin-top:0"><b>${plan.zh.length}</b> en chino y <b>${plan.en.length}</b> en inglés listas para entrar.${plan.had ? ` ${plan.had} ya estaban en tus palabras o en tu repaso.` : ''}${plan.dup ? ` ${plan.dup} repetidas en la lista.` : ''}</p>
+      ${plan.zh.length ? `<div class="eyebrow">Chino</div>${prev('zh', plan.zh)}` : ''}${plan.en.length ? `<div class="eyebrow" style="margin-top:8px">Inglés</div>${prev('en', plan.en)}` : ''}
+      <p class="small mute">Van a Mis palabras. ${per ? `En Aprender, cuando termines las nuevas del día del HSK o del inglés, te llegan ${per} de tu lista por idioma.` : 'Ahora tienes “Palabras de tu lista por día” en 0; cámbialo en Ajustes para que te lleguen en Aprender.'}</p>
+      <button class="btn pri" id="imOk">${ic('plus')}Importar ${n}</button></div>` : '<p class="mute">No encontré palabras nuevas en ese texto.</p>';
+    const ok = $('#imOk'); if (ok) ok.onclick = () => { doImport(plan); $('#dlg').close(); toast(`Listo: ${plan.zh.length} en chino y ${plan.en.length} en inglés en Mis palabras.`, 4500); miTab = 'mias'; miLang = plan.zh.length ? 'zh' : 'en'; go('mias'); };
+  };
+    $('#imx').onclick = () => $('#dlg').close();
+  $('#imGo').onclick = () => { const t = $('#imText').value; if (!t.trim()) { toast('Pega tu lista o elige un archivo.'); return; } run(t); };
+  $('#imFile').onchange = e => { const f = e.target.files && e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => run(String(r.result || '')); r.readAsText(f); };
+  if (!$('#dlg').open) $('#dlg').showModal();
+}
 function openAdd(pre) {
   ad = { lang: S.lang, text: '', toks: [], sel: new Set(), charMode: false, edit: {}, st: '', saved: [], busy: false };
   if (pre) Object.assign(ad, pre);
@@ -1380,17 +1470,17 @@ function rMias() {
   const cnt = { zh: mineRows('zh').length, en: mineRows('en').length }, dk = { zh: deckRows('zh').length, en: deckRows('en').length };
   const rows = miTab === 'mias' ? mineRows(L).reverse() : deckRows(L);
   const vis = (q ? rows.filter(w => (w.h + ' ' + w.m + ' ' + (w.s || '') + ' ' + w.py).toLowerCase().includes(q)) : rows).slice(0, 300);
-  const due = id => { const c = S.srs[id]; if (!c) return 'sin repaso'; const d = c.d - Date.now(); return d <= 0 ? 'toca hoy' : 'en ' + fmtIvl(Math.ceil(d / DAY)); };
+  const due = id => { const c = S.srs[id]; if (!c) return 'por aprender'; const d = c.d - Date.now(); return d <= 0 ? 'toca hoy' : 'en ' + fmtIvl(Math.ceil(d / DAY)); };
   const n = k => `${k} ${k === 1 ? 'palabra' : 'palabras'}`;
   const empty = miTab === 'mias'
     ? `<div class="card empty"><div class="hz">句</div><h2 style="margin-top:12px">Todavía no guardas palabras en ${L === 'zh' ? 'chino' : 'inglés'}</h2><p class="mute">Cuando leas o escuches algo que no entiendes, pega la frase, toca la palabra y aparece aquí con su frase para repasarla en contexto.</p>${cnt[L === 'zh' ? 'en' : 'zh'] ? `<p class="small">Tienes ${n(cnt[L === 'zh' ? 'en' : 'zh'])} en ${L === 'zh' ? 'inglés' : 'chino'}. <button class="linkish" data-ml="${L === 'zh' ? 'en' : 'zh'}">Verlas</button></p>` : ''}<button class="btn pri" data-act="add">${ic('plus')}Agregar la primera</button></div>`
     : `<div class="card empty"><h2>Tu repaso en ${L === 'zh' ? 'chino' : 'inglés'} está vacío</h2><p class="mute">Las palabras que pasas a repaso desde Aprender, Buscar o una frase salen aquí.</p></div>`;
-  $('#v-mias').innerHTML = `<div class="head"><div class="sp"><div class="eyebrow">Tu lista guardada</div><h1>Mis palabras</h1></div><button class="btn pri" data-act="add">${ic('plus')}Agregar desde una frase</button></div>
+  $('#v-mias').innerHTML = `<div class="head"><div class="sp"><div class="eyebrow">Tu lista guardada</div><h1>Mis palabras</h1></div><div class="row"><button class="btn" id="miImp">${ic('dl')}Importar lista</button><button class="btn pri" data-act="add">${ic('plus')}Agregar desde una frase</button></div></div>
   <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
     <div class="seg" role="group" aria-label="Idioma"><button class="hz" data-ml="zh" aria-pressed="${L === 'zh'}">中文 · ${miTab === 'mias' ? cnt.zh : dk.zh}</button><button data-ml="en" aria-pressed="${L === 'en'}">English · ${miTab === 'mias' ? cnt.en : dk.en}</button></div>
     <div class="seg" role="group" aria-label="Qué lista"><button data-mt="mias" aria-pressed="${miTab === 'mias'}">De mis frases</button><button data-mt="mazo" aria-pressed="${miTab === 'mazo'}">Todo mi repaso</button></div>
   </div>
-  <p class="small mute" style="margin:0 0 10px">${miTab === 'mias' ? `Las que guardaste tú desde una frase: ${n(rows.length)}.` : `Todas las palabras en tu repaso, también las del HSK o del nivel de inglés: ${n(rows.length)}, primero las que tocan antes.`}</p>
+  <p class="small mute" style="margin:0 0 10px">${miTab === 'mias' ? `Las que guardaste o importaste: ${n(rows.length)}.${myQueue(L).length ? ` ${myQueue(L).length} esperan; ${myPerDay() ? `te llegan ${myPerDay()} por día en Aprender después de las del ${L === 'zh' ? 'HSK' : 'inglés'}, o tócalas aquí para aprenderlas ya.` : 'pon cuántas quieres por día en Ajustes.'}` : ''}` : `Todas las palabras en tu repaso, también las del HSK o del nivel de inglés: ${n(rows.length)}, primero las que tocan antes.`}</p>
   ${rows.length ? `<input type="search" id="miq" value="${esc(miQ)}" placeholder="Buscar en esta lista" style="margin-bottom:12px">` : ''}
   <div class="stack" id="miList">${miTab === 'mazo' ? vis.map(w => `<div class="card mine" data-id="${w.id}"><div class="row"><div class="sp">${miWordHTML(w, L, 24)}<div>${w.m ? esc(w.m) : '<span class="mute">Sin significado</span>'}</div><span class="tag" style="margin-top:4px">${esc(w.level === 'mia' ? 'De tus frases' : levelName(L, w.level))}</span></div><span class="tag">${due(w.id)}</span><button class="icon" data-mi="say" aria-label="Escuchar">${ic('vol')}</button></div></div>`).join('') || (rows.length ? '<p class="mute">Nada coincide con tu búsqueda.</p>' : empty)
   : vis.map(w => miEdit === w.id ? `<div class="card mine" data-id="${w.id}">
@@ -1403,15 +1493,17 @@ function rMias() {
     </div>` : `<div class="card mine" data-id="${w.id}">
       <div class="row"><div class="sp">${miWordHTML(w, L, 28)}<div>${w.m ? esc(w.m) : '<span class="mute">Sin significado todavía</span>'}</div></div><span class="tag">${due(w.id)}</span></div>
       ${w.s ? `<div class="ctx ${L === 'zh' ? 'hz' : ''}" style="margin-top:8px">${hlSent(w.s, w.h, L)}</div>${w.st ? `<div class="small mute">${esc(w.st)}</div>` : ''}` : ''}
-      <div class="row" style="margin-top:8px"><button class="btn sm" data-mi="say">${ic('vol')}Palabra</button>${w.s ? `<button class="btn sm" data-mi="sent">${ic('vol')}Frase</button>` : ''}<span class="sp"></span><button class="btn sm ghost" data-mi="edit">${ic('pen')}Editar</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn sm" data-mi="say">${ic('vol')}Palabra</button>${w.s ? `<button class="btn sm" data-mi="sent">${ic('vol')}Frase</button>` : ''}${S.srs[w.id] ? '' : `<button class="btn sm" data-mi="learn">${ic('plus')}Pasar a repaso</button>`}<span class="sp"></span><button class="btn sm ghost" data-mi="edit">${ic('pen')}Editar</button></div>
     </div>`).join('') || (rows.length ? '<p class="mute">Nada coincide con tu búsqueda.</p>' : empty)}</div>
   ${vis.length === 300 && rows.length > 300 ? '<p class="small mute">Se muestran 300. Usa la búsqueda para encontrar el resto.</p>' : ''}`;
   $$('[data-ml]', $('#v-mias')).forEach(b => b.onclick = () => { miLang = b.dataset.ml; miEdit = null; miQ = ''; rMias(); });
+  $('#miImp').onclick = () => openImport();
   $$('[data-mt]', $('#v-mias')).forEach(b => b.onclick = () => { miTab = b.dataset.mt; miEdit = null; miQ = ''; rMias(); });
   const qi = $('#miq'); if (qi) qi.oninput = () => { miQ = qi.value; const p = qi.selectionStart; rMias(); const nq = $('#miq'); nq.focus(); nq.setSelectionRange(p, p); };
   $('#miList').onclick = e => {
     const b = e.target.closest('[data-mi]'); if (!b) return; const id = b.closest('[data-id]').dataset.id, w = wordById(id), i = +id.split('|')[2], a = b.dataset.mi;
     if (a === 'say') speak(w.h, L); else if (a === 'sent') speak(w.s, L);
+    else if (a === 'learn') { addCard(id); toast('En tu repaso desde hoy.'); rMias(); }
     else if (a === 'edit') { miEdit = id; rMias(); }
     else if (a === 'cancel') { miEdit = null; rMias(); }
     else if (a === 'ok') { const f = k => { const el = $(`[data-id="${id}"] [data-e="${k}"]`); return el ? el.value.trim() : ''; }; const h = f('h'); if (!h) return toast('La palabra no puede quedar vacía.'); S.custom[L][i] = L === 'zh' ? [h, numToMarks(f('py')), f('m'), f('s'), f('st')] : [h, f('m'), f('s'), f('st')]; delete S.mean[id]; miEdit = null; searchIdx = null; save(); toast('Guardado.'); rMias(); }
@@ -1599,8 +1691,9 @@ function openSettings(focus) {
   <p class="small mute">Sin clave: las palabras chinas suenan con grabaciones de hablantes nativos (unas 8.500), las inglesas con grabaciones del diccionario, y el resto con la mejor voz de tu dispositivo. Con la clave gratis de Gemini (aistudio.google.com) las frases suenan con voz de IA natural y Pronunciar te corrige cada sílaba y tono. Con la de Groq, Pronunciar transcribe lo que dijiste.</p>
   <label for="srate">Velocidad de lectura: <span id="sratev">${S.voice.rate}</span></label><input type="range" id="srate" min="0.6" max="1.2" step="0.05" value="${S.voice.rate}" style="width:100%">
   <h3 style="margin-top:16px">Mis palabras</h3>
-  <p class="small mute">Agrega palabras desde la frase donde las encontraste. Si eliges “Mi lista” como nivel, también te llegan como palabras nuevas del día.</p>
-  <div class="row"><button class="btn sm" data-act="add">${ic('plus')}Agregar desde una frase</button><button class="btn sm" data-go="mias">Ver mis palabras</button></div>
+  <label for="smy">Palabras de tu lista por día</label><select id="smy">${[0, 3, 5, 8, 10, 15, 20].map(n => `<option value="${n}" ${n === myPerDay() ? 'selected' : ''}>${n ? n + ' por idioma' : 'Ninguna'}</option>`).join('')}</select>
+  <p class="small mute">Te llegan en Aprender cuando terminas las nuevas del día del HSK o del inglés. Las que guardas desde una frase entran al repaso al momento.</p>
+  <div class="row"><button class="btn sm" data-act="add">${ic('plus')}Agregar desde una frase</button><button class="btn sm" id="simp">${ic('dl')}Importar lista</button><button class="btn sm" data-go="mias">Ver mis palabras</button></div>
   <h3 style="margin-top:16px">Respaldo</h3>
   <div class="row"><button class="btn sm" id="scopy">Copiar mi progreso</button><button class="btn sm" id="spaste">Restaurar desde texto</button><button class="btn sm" id="sanki">${ic('dl')}Exportar a Anki</button></div>
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
@@ -1625,6 +1718,7 @@ function openSettings(focus) {
   $('#scopy').onclick = async () => { const s = Object.assign({}, S, { ai: Object.assign({}, S.ai, { groqKey: '', geminiKey: '' }) }); try { await navigator.clipboard.writeText(JSON.stringify(s)); toast('Progreso copiado (sin tus claves). Guárdalo en una nota.'); } catch (er) { $('#sbk').value = JSON.stringify(s); toast('Cópialo desde el cuadro de abajo.'); } };
   $('#spaste').onclick = () => { try { const j = JSON.parse($('#sbk').value); if (!j.srs) throw 0; const keep = S.ai; S = Object.assign(structuredClone(DEF), j); for (const k of ['tracks','ai','voice','exam','custom','tones','best','mn','mean']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {}); S.ai = Object.assign({}, S.ai, { groqKey: keep.groqKey, geminiKey: keep.geminiKey }); save(); toast('Progreso restaurado.'); $('#dlg').close(); render(); } catch (er) { toast('Ese texto no es un respaldo válido.'); } };
   $('#sanki').onclick = () => exportAnki();
+  $('#simp').onclick = () => openImport();
   const close = () => { $('#dlg').close(); };
   $('#sx').onclick = close;
   $('#ssave').onclick = () => {
@@ -1635,7 +1729,7 @@ function openSettings(focus) {
     if ($('#szl').value !== z.level) { z.level = $('#szl').value; z.day = 1; } else z.day = Math.max(1, +$('#szd').value || 1);
     if ($('#sel').value !== e.level) { e.level = $('#sel').value; e.day = 1; } else e.day = Math.max(1, +$('#sed').value || 1);
     reDay(z, zp); reDay(e, ep);
-    S.exam.zh = $('#sze').value; S.exam.en = $('#see').value; S.voice.rate = +$('#srate').value; S.theme = $('#sth').value; applyTheme(); exTab = null;
+    S.exam.zh = $('#sze').value; S.exam.en = $('#see').value; S.myPer = +$('#smy').value; S.voice.rate = +$('#srate').value; S.theme = $('#sth').value; applyTheme(); exTab = null;
     S.setup = true; save(); close(); toast('Guardado.'); render();
   };
   $('#dlg').showModal();
