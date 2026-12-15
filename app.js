@@ -1702,7 +1702,10 @@ function openSettings(focus) {
   const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.groqModel)}"><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys.</p>`
     : p === 'gemini' ? `<label for="sk">Clave de Gemini</label><input type="password" id="sk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.geminiModel)}"><p class="small mute">Crea tu clave gratis en aistudio.google.com → Get API key.</p>`
     : `<label for="sk">Dirección de Ollama</label><input type="text" id="sk" value="${esc(a.ollamaUrl)}"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.ollamaModel)}"><p class="small mute">Instala Ollama, ejecuta <span class="kbd">ollama pull qwen2.5:7b</span> y permite el navegador con <span class="kbd">OLLAMA_ORIGINS=*</span> (ver README). Solo funciona en tu propia computadora.</p>`; };
-  pf(); $('#sap').onchange = pf;
+  pf(); $('#sap').onchange = () => { pf(); keep(); };
+  /* Las claves se guardan al escribirlas, aunque cierres sin tocar Guardar */
+  const keep = () => { try { collect(); collectV(); save(); } catch (er) {} };
+  $('#dlgin').addEventListener('input', ev => { if (ev.target && ['sk', 'sm', 'sgk'].includes(ev.target.id)) keep(); });
   $('#srate').oninput = ev => $('#sratev').textContent = ev.target.value;
   const gk0 = a.geminiKey;
   const collectV = () => { S.voice.engine = $('#sveng').value; S.voice.zhV = $('#svzh').value; S.voice.enV = $('#sven').value; S.voice.gVoice = $('#sgv').value; const g = $('#sgk').value.trim(); if (g !== gk0) a.geminiKey = g; ttsWarned = false; };
@@ -1762,6 +1765,7 @@ function exportAnki() {
 }
 
 /* ===== App instalable (solo en la versión local o publicada) ===== */
+try { if (!inClaude() && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
 if ('serviceWorker' in navigator && !inClaude() && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
   let swReloaded = false; const hadCtl = !!navigator.serviceWorker.controller;
