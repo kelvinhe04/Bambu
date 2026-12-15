@@ -10,11 +10,11 @@ const startOfToday = () => { const d = new Date(); d.setHours(0,0,0,0); return d
 
 const LEVELS = {
   zh: [['1-3','HSK 1-3 (repaso)'],['4','HSK 4'],['5','HSK 5'],['6','HSK 6'],['mia','Mi lista']],
-  en: [['B2','B2 alto (expresiones y phrasal verbs)'],['C1','C1 (académico / TOEFL)'],['mia','Mi lista']]
+  en: [['NAWL','Académico TOEFL (NAWL)'],['B2','B2 alto (expresiones y phrasal verbs)'],['C1','C1 (académico / TOEFL)'],['mia','Mi lista']]
 };
 const DEF = {
   v: 1, setup: false, lang: 'zh',
-  tracks: { zh: { on: true, level: '1-3', day: 1, per: 70 }, en: { on: true, level: 'B2', day: 1, per: 10 } },
+  tracks: { zh: { on: true, level: '1-3', day: 1, per: 70 }, en: { on: true, level: 'NAWL', day: 1, per: 15 } },
   exam: { zh: 'HSK 4', en: 'TOEFL iBT' },
   srs: {}, notes: {}, mn: {}, mean: {}, log: {}, custom: { zh: [], en: [] }, tones: {}, best: {}, theme: 'auto', cele: '',
   ai: { provider: 'groq', ollamaUrl: 'http://localhost:11434', ollamaModel: 'qwen2.5:7b', groqKey: '', groqModel: 'llama-3.3-70b-versatile', geminiKey: '', geminiModel: 'gemini-2.5-flash' },
@@ -27,6 +27,8 @@ for (const k of ['tracks','ai','voice','exam','custom','tones','best','mn','mean
 S.tracks.zh = Object.assign({}, DEF.tracks.zh, S.tracks.zh); S.tracks.en = Object.assign({}, DEF.tracks.en, S.tracks.en);
 /* Paso 0: empezar por el repaso de HSK 1-3 si aún no se empezó HSK 4 */
 if (!S.m13) { const z0 = S.tracks.zh; if (z0.level === '4' && z0.day === 1 && !Object.keys(S.srs || {}).some(k => k.startsWith('zh|4|'))) { z0.level = '1-3'; z0.per = 70; } S.m13 = 1; }
+/* Inglés: empezar por la lista académica NAWL si aún no se empezó B2 */
+if (!S.mnawl) { const e0 = S.tracks.en; if (e0.level === 'B2' && e0.day === 1 && !Object.keys(S.srs || {}).some(k => k.startsWith('en|B2|'))) { e0.level = 'NAWL'; e0.per = 15; } S.mnawl = 1; }
 
 let saveT;
 function save() {
@@ -946,7 +948,7 @@ function bundledZh() {
 const enKey = s => String(s || '').toLowerCase().replace(/[’]/g, "'").replace(/^(to|a|an|the)\s+/, '').replace(/[^a-z' -]/g, '').trim();
 function bundledEn() {
   if (enIdx) return enIdx; enIdx = new Map();
-  for (const lv of ['B2', 'C1']) list('en', lv).forEach((r, i) => { const k = enKey(r[0]); if (k && !enIdx.has(k)) enIdx.set(k, { lv, i, m: S.mean[idOf('en', lv, i)] || r[1] || '' }); });
+  for (const lv of ['NAWL', 'B2', 'C1']) list('en', lv).forEach((r, i) => { const k = enKey(r[0]); if (k && !enIdx.has(k)) enIdx.set(k, { lv, i, m: S.mean[idOf('en', lv, i)] || r[1] || '' }); });
   return enIdx;
 }
 function cedGet(h) { return (window.CED && CED[h]) || null; }

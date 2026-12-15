@@ -1,6 +1,6 @@
 # Bambú: chino e inglés cada día
 
-App web estática (HTML, CSS y JavaScript sin compilar) para estudiar chino (HSK 3.0, niveles 1 a 6) e inglés (B2 alto y C1, meta TOEFL iBT).
+App web estática (HTML, CSS y JavaScript sin compilar) para estudiar chino (HSK 3.0, niveles 1 a 6) e inglés (vocabulario académico NAWL, B2 alto y C1, meta TOEFL iBT).
 
 ## Qué trae
 - **Hoy**: anillo con tus 5 metas del día, palabra del día, tus dos ritmos (chino e inglés), la semana y el método.
@@ -45,6 +45,7 @@ Cada persona usa su propia clave de IA; no pongas una clave tuya en el código.
 ## Créditos y licencias
 - Vocabulario HSK 3.0 (lista oficial de noviembre de 2025); pinyin y significados de CC-CEDICT (CC BY-SA 4.0). Unas 150 palabras dicen "buscar en Pleco".
 - Datos de trazos: hanzi-writer-data / Make Me a Hanzi (Arphic Public License). Librería hanzi-writer (MIT).
+- Vocabulario académico de inglés: New Academic Word List (NAWL 1.2) de Browne, Culligan y Phillips, licencia CC BY-SA 4.0 (newgeneralservicelist.com). Significados en español añadidos para Bambú, bajo la misma licencia.
 - Listas de inglés B2 alto y C1: apuntes propios.
 
 ## Agregar palabras desde una frase
@@ -53,4 +54,4 @@ Cada persona usa su propia clave de IA; no pongas una clave tuya en el código.
 - Cada palabra queda en Repasar con su frase: la ves resaltada, y en algunos repasos la frase aparece con un hueco para completar.
 - **Mis palabras** muestra todo lo que guardaste, con su frase, para buscar, escuchar, editar o borrar.
 
-Créditos de datos: CC-CEDICT (CC BY-SA 4.0, MDBG) y hanzi-writer-data (Make Me a Hanzi, LGPL).
+Créditos de datos: NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips), CC-CEDICT (CC BY-SA 4.0, MDBG) y hanzi-writer-data (Make Me a Hanzi, LGPL).
