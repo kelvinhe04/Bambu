@@ -845,7 +845,7 @@ function pHablar() {
   $('#pgen').onclick = async e => { const t = await aiInto($('#pai'), [{ role: 'user', content: L === 'zh' ? `Escribe UNA oración corta y natural en chino (nivel ${levelName('zh', S.tracks.zh.level)}) que use 2 o 3 de estas palabras: ${dw.map(x => x.h).join('、')}. Responde solo en 3 líneas: la oración en caracteres, el pinyin, y la traducción al español.` : `Write ONE short natural English sentence using 2 or 3 of these: ${dw.map(x => x.h).join(', ')}. Reply in 2 lines only: the sentence, then the Spanish translation.` }], e.currentTarget); if (t) { prFree = t.split('\n').map(s => s.trim()).filter(Boolean)[0].replace(/^[\d.)\-*\s]+/, '').replace(/\*/g, ''); const keep = $('#pai').innerHTML; pHablar(); $('#pai').innerHTML = keep; } };
   let myRec = null;
   const showPron = r => {
-    const col = s => s >= 80 ? 'var(--jade)' : s >= 50 ? 'var(--warn)' : 'var(--red)';
+    const col = s => s >= 80 ? 'var(--jade)' : s >= 50 ? 'var(--warn)' : 'var(--bad)';
     const mine = `<div class="row" style="gap:6px;margin-top:10px"><button class="btn sm" id="pmine">${ic('vol')}Mi grabación</button><button class="btn sm" id="pgood">${ic('vol')}Cómo debe sonar</button></div>`;
     if (r.src === 'gemini') {
       $('#pres').innerHTML = `<div class="score" style="color:${col(r.score)}">${r.score}%</div>
@@ -875,7 +875,7 @@ function pHablar() {
           const { wav, secs, peak } = await toWav16k(await rec.stop()); myRec = wav;
           if (secs < 0.3 || peak < 0.02) { $('#pres').innerHTML = '<p class="small mute">No se escuchó nada. Habla más cerca del micrófono.</p>'; $('#pstate').textContent = 'Toca el micrófono para intentar otra vez.'; return; }
           const r = await pronCheck(wav, target, !prFree && w && L === 'zh' ? w.py : '', L); logAdd('p'); showPron(r);
-        } catch (e) { $('#pres').innerHTML = `<p class="small" style="color:var(--red)">No pude revisar la grabación: ${esc(e.message || 'error')}</p>`; }
+        } catch (e) { $('#pres').innerHTML = `<p class="small" style="color:var(--bad)">No pude revisar la grabación: ${esc(e.message || 'error')}</p>`; }
         $('#pstate').textContent = 'Toca el micrófono para intentar otra vez.';
       } };
       return;
@@ -1410,6 +1410,7 @@ function openSettings(focus) {
   <h3 style="margin-top:16px">Respaldo</h3>
   <div class="row"><button class="btn sm" id="scopy">Copiar mi progreso</button><button class="btn sm" id="spaste">Restaurar desde texto</button><button class="btn sm" id="sanki">${ic('dl')}Exportar a Anki</button></div>
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
+  <details class="about" style="margin-top:16px"><summary>Acerca de Bambú y créditos</summary><p class="xs mute" style="margin-top:8px">Tu progreso y tus claves se guardan solo en este navegador. Listas: tus planes de estudio de chino (HSK 3.0) e inglés, y NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips). Diccionario: CC-CEDICT (CC BY-SA 4.0, MDBG). Trazos: Make Me a Hanzi y hanzi-writer (Arphic Public License, LGPL y MIT). Ejemplos HSK con audio: hsk-sentences-audio (CC BY-SA 4.0). Grabaciones de palabras chinas: Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez). Audio de palabras inglesas: Free Dictionary API.</p></details>
   <div class="row" style="margin-top:18px"><button class="btn pri" id="ssave">Guardar</button></div>`;
   const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.groqModel)}"><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys.</p>`
     : p === 'gemini' ? `<label for="sk">Clave de Gemini</label><input type="password" id="sk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.geminiModel)}"><p class="small mute">Crea tu clave gratis en aistudio.google.com → Get API key.</p>`
