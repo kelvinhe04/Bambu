@@ -16,7 +16,7 @@ const DEF = {
   v: 1, setup: false, lang: 'zh',
   tracks: { zh: { on: true, level: '1-3', day: 1, per: 70 }, en: { on: true, level: 'NAWL', day: 1, per: 15 } },
   exam: { zh: 'HSK 4', en: 'TOEFL iBT' },
-  srs: {}, notes: {}, mn: {}, mean: {}, log: {}, custom: { zh: [], en: [] }, tones: {}, best: {}, theme: 'auto', cele: '',
+  srs: {}, notes: {}, mn: {}, mean: {}, log: {}, custom: { zh: [], en: [] }, tones: {}, best: {}, gram: {}, theme: 'auto', cele: '',
   ai: { provider: 'groq', ollamaUrl: 'http://localhost:11434', ollamaModel: 'qwen2.5:7b', groqKey: '', groqModel: 'llama-3.3-70b-versatile', geminiKey: '', geminiModel: 'gemini-2.5-flash' },
   voice: { rate: 0.9, engine: 'auto', zhV: '', enV: '', gVoice: 'Kore', gModel: 'gemini-2.5-flash-preview-tts' }, t: 0
 };
@@ -176,6 +176,43 @@ function pcmToWav(bytes, rate) {
   return new Blob([h.buffer, bytes], { type: 'audio/wav' });
 }
 const GEM = 'https://generativelanguage.googleapis.com/v1beta/models/';
+/* ===== Llamadas a la IA con reintentos y respaldo ===== */
+const sleepMs = ms => new Promise(r => setTimeout(r, ms));
+const BUSY = s => s === 429 || s === 500 || s === 502 || s === 503 || s === 504;
+// Una petición con hasta 2 reintentos si el servicio está ocupado; respeta Retry-After.
+async function fetchRetry(url, opts, tries = 3) {
+  let last;
+  for (let k = 0; k < tries; k++) {
+    const r = await fetch(url, opts);
+    if (!BUSY(r.status) || r.status === 429 || k === tries - 1) return r;
+    last = r; const ra = +(r.headers.get('retry-after') || 0);
+    await sleepMs(ra > 0 && ra <= 20 ? ra * 1000 : 1200 * (k + 1) + Math.random() * 400);
+  }
+  return last;
+}
+async function errText(r) { try { const j = await r.json(); return (j.error && (j.error.message || j.error)) || ''; } catch (e) { return ''; } }
+function busyMsg(who) { return who + ' está ocupado ahora (límite de la capa gratis o mucha demanda). Espera un minuto y vuelve a intentar.'; }
+// Gemini: prueba el modelo elegido y, si está ocupado o no existe, otros modelos gratis.
+async function gemGenerate(body, first) {
+  const models = [...new Set([first || S.ai.geminiModel || 'gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'])];
+  let lastErr = null;
+  for (const m of models) {
+    const r = await fetchRetry(GEM + encodeURIComponent(m) + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.ai.geminiKey }, body: JSON.stringify(body) }, m === models[0] ? 3 : 2);
+    if (r.ok) return r.json();
+    const msg = await errText(r);
+    if (r.status === 400 || r.status === 401 || r.status === 403) throw new Error(r.status === 400 && /api key/i.test(msg) ? 'La clave de Gemini no es válida. Revísala en Ajustes.' : 'Gemini ' + r.status + (msg ? ': ' + msg : ''));
+    lastErr = BUSY(r.status) ? Object.assign(new Error(busyMsg('Gemini')), { busy: true }) : new Error('Gemini ' + r.status + (msg ? ': ' + msg : ''));
+  }
+  throw lastErr || new Error('Gemini no respondió.');
+}
+async function groqWhisper(wav, lang) {
+  const fd = new FormData(); fd.append('file', wav, 'voz.wav'); fd.append('model', 'whisper-large-v3-turbo'); fd.append('language', lang === 'zh' ? 'zh' : 'en'); fd.append('response_format', 'json'); fd.append('temperature', '0');
+  if (lang === 'zh') fd.append('prompt', '以下是普通话的句子，用简体字。');
+  const r = await fetchRetry('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + S.ai.groqKey }, body: fd });
+  if (!r.ok) { const m = await errText(r); throw BUSY(r.status) ? Object.assign(new Error(busyMsg('Groq')), { busy: true }) : new Error(r.status === 401 ? 'La clave de Groq no es válida. Revísala en Ajustes.' : 'Groq ' + r.status + (m ? ': ' + m : '')); }
+  const j = await r.json(); return { src: 'whisper', heard: String(j.text || '').trim() };
+}
+
 async function geminiTTS(text, lang, slow) {
   const key = S.ai.geminiKey; if (!key) throw new Error('sin clave');
   const model = S.voice.gModel || 'gemini-2.5-flash-preview-tts', voice = S.voice.gVoice || 'Kore';
@@ -185,7 +222,7 @@ async function geminiTTS(text, lang, slow) {
   if (!blob) {
     const how = lang === 'zh' ? (slow ? 'Read slowly and very clearly, like a Mandarin teacher, in standard Putonghua with precise tones' : 'Read naturally in standard Mandarin Chinese (Putonghua) with clear tones')
       : (slow ? 'Read slowly and very clearly, like an English teacher, in natural American English' : 'Read naturally in American English');
-    const r = await fetch(GEM + encodeURIComponent(model) + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ parts: [{ text: how + ': ' + text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }) });
+    const r = await fetchRetry(GEM + encodeURIComponent(model) + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ parts: [{ text: how + ': ' + text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }) }, 2);
     if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) {} throw new Error('Gemini ' + r.status + (m ? ': ' + m : '')); }
     const j = await r.json(); const p = (((j.candidates || [])[0] || {}).content || {}).parts || []; const d = p.find(x => x.inlineData);
     if (!d) throw new Error('Gemini no devolvió audio');
@@ -235,17 +272,14 @@ async function pronCheck(wav, target, py, lang) {
     const prompt = lang === 'zh'
       ? `Eres un profesor de pronunciación de chino mandarín, exigente pero amable, para un estudiante hispanohablante. El estudiante intentó decir: "${target}"${py ? ` (pinyin: ${py})` : ''}. Escucha el audio con atención. Evalúa cada sílaba por separado: inicial, final y TONO (di qué tono escuchaste: 1, 2, 3, 4 o neutro). Responde SOLO con JSON: {"heard":"lo que realmente oíste, en caracteres","heard_py":"pinyin con tonos de lo que oíste","score":0-100,"items":[{"t":"carácter objetivo","want":"pinyin correcto","got":"pinyin que oíste","ok":true|false,"note":"nota breve en español solo si hay error"}],"tips":["máximo 3 consejos cortos en español"]}. Sé honesto: si el audio está en silencio o no se entiende, score 0 y dilo en tips.`
       : `Eres un profesor de pronunciación de inglés, exigente pero amable, para un estudiante hispanohablante. El estudiante intentó decir: "${target}". Escucha el audio con atención. Evalúa cada palabra: sonidos, acento (stress) y errores típicos de hispanohablantes (vocales, th, v/b, sh, terminaciones -ed/-s). Responde SOLO con JSON: {"heard":"lo que realmente oíste","heard_py":"","score":0-100,"items":[{"t":"palabra","want":"pronunciación esperada en IPA","got":"lo que oíste, en IPA o descrito","ok":true|false,"note":"nota breve en español solo si hay error"}],"tips":["máximo 3 consejos cortos en español"]}. Sé honesto: si el audio está en silencio o no se entiende, score 0 y dilo en tips.`;
-    const r = await fetch(GEM + encodeURIComponent(S.ai.geminiModel || 'gemini-2.5-flash') + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.ai.geminiKey }, body: JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: 'audio/wav', data: await blobToB64(wav) } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) });
-    if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) {} throw new Error('Gemini ' + r.status + (m ? ': ' + m : '')); }
-    const j = await r.json(); const t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
-    const o = JSON.parse(t.replace(/^```(json)?|```$/g, '').trim());
+    let j;
+    try { j = await gemGenerate({ contents: [{ parts: [{ inlineData: { mimeType: 'audio/wav', data: await blobToB64(wav) } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }); }
+    catch (e) { if (S.ai.groqKey) { const w2 = await groqWhisper(wav, lang); w2.note = 'Gemini estaba ocupado, así que lo revisé con Whisper (Groq), que no juzga cada tono.'; return w2; } throw e; }
+    const t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
+    let o; try { o = JSON.parse(t.replace(/^```(json)?|```$/g, '').trim()); } catch (e) { o = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); }
     return { src: 'gemini', heard: o.heard || '', heardPy: o.heard_py || '', score: Math.max(0, Math.min(100, Math.round(+o.score || 0))), items: Array.isArray(o.items) ? o.items : [], tips: Array.isArray(o.tips) ? o.tips.slice(0, 3) : [] };
   }
-  const fd = new FormData(); fd.append('file', wav, 'voz.wav'); fd.append('model', 'whisper-large-v3-turbo'); fd.append('language', lang === 'zh' ? 'zh' : 'en'); fd.append('response_format', 'json'); fd.append('temperature', '0');
-  if (lang === 'zh') fd.append('prompt', '以下是普通话的句子，用简体字。');
-  const r = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + S.ai.groqKey }, body: fd });
-  if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) {} throw new Error('Groq ' + r.status + (m ? ': ' + m : '')); }
-  const j = await r.json(); return { src: 'whisper', heard: String(j.text || '').trim() };
+  return groqWhisper(wav, lang);
 }
 async function zhPyOf(s) {
   const cs = [...s].filter(isHan); if (!cs.length) return ''; await loadDict(cs.join(''));
@@ -335,21 +369,26 @@ function aiReady() { const a = S.ai; return a.provider === 'ollama' ? !!a.ollama
 async function ai(messages, system) {
   const a = S.ai; system = system || sysPrompt();
   if (!aiReady()) { openSettings('ia'); throw new Error('Configura tu IA gratis en Ajustes.'); }
-  let r, j;
+  const viaGroq = async () => {
+    const r = await fetchRetry('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + a.groqKey }, body: JSON.stringify({ model: a.groqModel || 'llama-3.3-70b-versatile', temperature: 0.7, messages: [{ role: 'system', content: system }, ...messages] }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw BUSY(r.status) ? Object.assign(new Error(busyMsg('Groq')), { busy: true }) : new Error(r.status === 401 ? 'La clave de Groq no es válida. Revísala en Ajustes.' : (j.error && j.error.message) || 'Groq ' + r.status);
+    return j.choices[0].message.content;
+  };
+  const viaGemini = async () => {
+    const j = await gemGenerate({ systemInstruction: { parts: [{ text: system }] }, contents: messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) }, a.geminiModel);
+    return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+  };
   try {
     if (a.provider === 'ollama') {
-      r = await fetch(a.ollamaUrl.replace(/\/$/, '') + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: a.ollamaModel, stream: false, messages: [{ role: 'system', content: system }, ...messages] }) });
-      j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j.message.content;
+      const r = await fetch(a.ollamaUrl.replace(/\/$/, '') + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: a.ollamaModel, stream: false, messages: [{ role: 'system', content: system }, ...messages] }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j.message.content;
     }
-    if (a.provider === 'groq') {
-      r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + a.groqKey }, body: JSON.stringify({ model: a.groqModel, temperature: 0.7, messages: [{ role: 'system', content: system }, ...messages] }) });
-      j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || r.status); return j.choices[0].message.content;
-    }
-    r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(a.geminiModel) + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': a.geminiKey }, body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) }) });
-    j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || r.status);
-    return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+    const first = a.provider === 'groq' ? viaGroq : viaGemini, other = a.provider === 'groq' ? (a.geminiKey ? viaGemini : null) : (a.groqKey ? viaGroq : null);
+    try { return await first(); }
+    catch (e) { if (other && (e.busy || e instanceof TypeError)) return await other(); throw e; }
   } catch (e) {
-    if (e instanceof TypeError) throw new Error(a.provider === 'ollama' ? 'No pude conectar con Ollama. ¿Está abierto y con OLLAMA_ORIGINS configurado? (ver Ajustes)' : 'No pude conectar con la IA. Si abriste esta página dentro de Claude, la IA externa está bloqueada ahí: usa la versión web publicada o local.');
+    if (e instanceof TypeError) throw new Error(a.provider === 'ollama' ? 'No pude conectar con Ollama. ¿Está abierto y con OLLAMA_ORIGINS configurado? (ver Ajustes)' : 'No pude conectar con la IA. Revisa tu internet y vuelve a intentar.');
     throw e;
   }
 }
@@ -378,6 +417,9 @@ const inClaude = () => !!(window.claude && claude.use);
 
 /* ===== Iconos ===== */
 const IC = {
+  chev: '<path d="m9 6 6 6-6 6"/>',
+  back: '<path d="m15 6-6 6 6 6"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
   home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
   book: '<path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/>',
   repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
@@ -401,7 +443,7 @@ const IC = {
   left: '<path d="M15 18l-6-6 6-6"/>', right: '<path d="M9 18l6-6-6-6"/>',
   wave: '<path d="M2 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M18 6L6 18M6 6l12 12"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>', x: '<path d="M18 6L6 18M6 6l12 12"/>',
   flame: '<path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-9-2 2-2 4-2 4s-2-2-1-6C8 6 5 9 5 15c0 4 3 7 7 7z"/>',
   bulb: '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
@@ -420,7 +462,7 @@ function applyTheme() {
 function cycleTheme() { S.theme = { auto: 'light', light: 'dark', dark: 'auto' }[S.theme] || 'auto'; save(); applyTheme(); render(); }
 
 /* ===== Navegación ===== */
-const NAV = [['hoy', 'Hoy', 'home'], ['aprender', 'Aprender', 'book'], ['repasar', 'Repasar', 'repeat'], ['practicar', 'Practicar', 'brush'], ['mias', 'Mis palabras', 'plus'], ['tutor', 'Tutor IA', 'spark'], ['examen', 'Exámenes', 'award'], ['progreso', 'Progreso', 'chart']];
+const NAV = [['hoy', 'Hoy', 'home'], ['aprender', 'Aprender', 'book'], ['repasar', 'Repasar', 'repeat'], ['practicar', 'Practicar', 'brush'], ['gramatica', 'Gramática', 'layers'], ['mias', 'Mis palabras', 'bookmark'], ['tutor', 'Tutor IA', 'spark'], ['examen', 'Exámenes', 'award'], ['progreso', 'Progreso', 'chart']];
 let view = 'hoy';
 function renderNav() {
   const due = dueIds(S.lang).length;
@@ -447,7 +489,7 @@ document.addEventListener('click', e => {
 });
 function render() {
   renderNav();
-  ({ hoy: rHoy, aprender: rAprender, repasar: rRepasar, practicar: rPracticar, mias: rMias, tutor: rTutor, examen: rExamen, progreso: rProgreso })[view]();
+  ({ hoy: rHoy, aprender: rAprender, repasar: rRepasar, practicar: rPracticar, gramatica: rGram, mias: rMias, tutor: rTutor, examen: rExamen, progreso: rProgreso })[view]();
 }
 function openMore() {
   $('#dlgin').innerHTML = `<div class="row"><h2 class="sp" style="margin:0">Más</h2><button class="icon" id="mx" aria-label="Cerrar">${ic('x')}</button></div>
@@ -486,7 +528,7 @@ function rHoy() {
     L === 'zh' ? ['mic', 'Pronuncia 5 palabras en voz alta', Math.min(td.p || 0, 5) + ' de 5', (td.p || 0) >= 5, 'practicar', 'hablar'] : ['grid', 'Juega una ronda de parejas', (td.g || 0) ? 'hecho' : 'pendiente', (td.g || 0) > 0, 'practicar', 'parejas']
   ];
   const done = goals.filter(g => g[3]).length;
-  const wk = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
+  const wk = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - d.getDay() + i); return d; }), todayIdx = new Date().getDay();
   const wd = new Date().getDay(), weekend = wd === 0 || wd === 6;
   $('#v-hoy').innerHTML = `
   <div class="hero">
@@ -523,7 +565,7 @@ function rHoy() {
       <div class="card addcard"><div class="row"><span class="gi">${ic('plus')}</span><div class="sp"><b>¿Encontraste una palabra que no sabes?</b><div class="small mute">Pega la frase, toca la palabra y queda en tu repaso con su contexto.</div></div><button class="btn pri sm" data-act="add">Agregar</button></div>${mineRows(L).length ? `<div class="xs mute" style="margin-top:6px">${mineRows(L).length} en <button class="linkish" data-go="mias">Mis palabras</button></div>` : ''}</div>
       <div class="card">
         <div class="row"><h2 class="sp" style="margin:0">Esta semana</h2><span class="small mute">${weekend ? 'Fin de semana: repasa lo de la semana y avanza a tu ritmo.' : 'Entre semana: chino 70 min, inglés 30 min.'}</span></div>
-        <div class="week">${wk.map((d, i) => `<div class="${i === 6 ? 'now' : ''}"><i class="${actLevel(act(dkey(d)))}"></i>${d.toLocaleDateString('es', { weekday: 'short' }).slice(0, 2)}</div>`).join('')}</div>
+        <div class="week">${wk.map((d, i) => `<div class="${i === todayIdx ? 'now' : i > todayIdx ? 'later' : ''}" title="${d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })}"><i class="${i > todayIdx ? '' : actLevel(act(dkey(d)))}"></i>${['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá'][i]}</div>`).join('')}</div>
       </div>
     </div>
   </div>
@@ -821,6 +863,7 @@ function pHablar() {
   const L = S.lang, dw = dayWords(L); if (prW >= dw.length) prW = 0;
   const w = dw[prW]; const target = prFree || (w ? w.h : '');
   $('#pbody').innerHTML = `<p class="mute">Escucha, repite en voz alta y mira qué entendió el reconocimiento de voz. Si te entiende, vas bien. ${L === 'zh' ? 'Los tonos van por color: 1 alto, 2 sube, 3 baja y sube, 4 cae.' : ''}</p>
+  ${S.ai.geminiKey ? '' : `<div class="soft small" style="padding:10px 14px;margin-bottom:10px">${S.ai.groqKey ? 'Ahora reviso con Groq (Whisper): entiende tus palabras, pero no juzga cada tono.' : 'Sin clave de IA uso el reconocimiento de voz del navegador (Chrome o Edge).'} Para corrección sílaba por sílaba con tonos, agrega una clave gratis de Gemini. <button class="linkish" data-act="settings">Abrir Ajustes</button></div>`}
   <div class="chips" id="prc">${dw.map((x, i) => `<button class="chip ${L === 'zh' ? 'hz' : ''}" style="${L === 'en' ? 'font-size:15px' : ''}" aria-pressed="${!prFree && i === prW}" data-i="${i}">${esc(x.h)}</button>`).join('')}</div>
   <div class="grid2">
     <div class="card flash">
@@ -856,10 +899,15 @@ function pHablar() {
     } else {
       const c = compare(target, r.heard, L);
       $('#pres').innerHTML = `<div class="score" style="color:${col(c.score)}">${c.score}%</div><div class="cmp ${L === 'zh' ? 'hz' : ''}" style="margin:8px 0">${c.parts.map(([ch, k]) => `<span class="${k ? 'ok' : 'bad'}" style="${L === 'en' ? 'font-size:22px' : ''}">${esc(ch)}</span>`).join(L === 'en' ? ' ' : '')}</div><p class="small" style="color:var(--ink)">Se entendió: <b class="${L === 'zh' ? 'hz' : ''}">${esc(r.heard)}</b> <span class="mute" id="phpy"></span></p><p class="small mute">${c.score >= 80 ? '¡Muy bien! Repite dos veces más para fijarlo.' : 'Lo marcado en rojo no se reconoció. Escucha en lento y repite imitando el ritmo y el tono.'}</p>${L === 'zh' ? '<p class="xs mute">Groq (Whisper) reconoce las palabras pero no juzga bien cada tono. Con una clave de Gemini te corrijo sílaba por sílaba.</p>' : ''}${mine}`;
+      if (r.note) $('#pres').insertAdjacentHTML('beforeend', `<p class="xs mute">${esc(r.note)}</p>`);
       if (L === 'zh') zhPyOf(r.heard).then(p => { const el = $('#phpy'); if (el && p) el.textContent = '(' + p + ')'; });
     }
     const pm = $('#pmine'); if (pm && !myRec) pm.remove(); else if (pm) pm.onclick = () => { stopAudio(); playURL(URL.createObjectURL(myRec), 1).catch(() => {}); };
     const pg2 = $('#pgood'); if (pg2) pg2.onclick = () => speak(target, L, true);
+  };
+  const pronFail = e => {
+    $('#pres').innerHTML = `<p class="small" style="color:var(--bad)">No pude revisar la grabación. ${esc(e.message || 'Error desconocido.')}</p>${myRec ? '<button class="btn sm" id="pretry">Revisar la misma grabación otra vez</button>' : ''}${e.busy && !S.ai.groqKey ? '<p class="xs mute" style="margin-top:6px">Consejo: agrega también una clave gratis de Groq en Ajustes. Si Gemini está ocupado, reviso con Groq.</p>' : ''}`;
+    const rt = $('#pretry'); if (rt) rt.onclick = async () => { rt.disabled = true; rt.textContent = 'Revisando…'; try { const r = await pronCheck(myRec, target, !prFree && w && L === 'zh' ? w.py : '', L); logAdd('p'); showPron(r); } catch (e2) { pronFail(e2); } };
   };
   $('#pmic').onclick = async () => {
     const btn = $('#pmic');
@@ -875,7 +923,7 @@ function pHablar() {
           const { wav, secs, peak } = await toWav16k(await rec.stop()); myRec = wav;
           if (secs < 0.3 || peak < 0.02) { $('#pres').innerHTML = '<p class="small mute">No se escuchó nada. Habla más cerca del micrófono.</p>'; $('#pstate').textContent = 'Toca el micrófono para intentar otra vez.'; return; }
           const r = await pronCheck(wav, target, !prFree && w && L === 'zh' ? w.py : '', L); logAdd('p'); showPron(r);
-        } catch (e) { $('#pres').innerHTML = `<p class="small" style="color:var(--bad)">No pude revisar la grabación: ${esc(e.message || 'error')}</p>`; }
+        } catch (e) { pronFail(e); }
         $('#pstate').textContent = 'Toca el micrófono para intentar otra vez.';
       } };
       return;
@@ -1226,16 +1274,18 @@ function openAdd(pre) {
 }
 function adGroups() {
   const g = []; let cur = null;
+  if (ad.whole && ad.text.trim()) g.push({ h: ad.text.trim().replace(/[。.!！?？]+$/, ''), from: 0, to: ad.toks.length - 1, whole: true });
+  else
   ad.toks.forEach((tk, i) => {
     if (ad.sel.has(i)) { if (cur) { cur.h += (ad.lang === 'en' ? ' ' : '') + tk.t; cur.to = i; } else { cur = { h: tk.t, from: i, to: i }; g.push(cur); } }
     else if (tk.w || ad.lang === 'zh' || tk.t.trim()) cur = null;
   });
-  return g.map(x => { const e = ad.edit[x.h] || {}; const lk = ad.lang === 'zh' ? lookupZh(x.h) : lookupEn(x.h); return Object.assign(x, { lk, py: e.py !== undefined ? e.py : lk.py, m: e.m !== undefined ? e.m : lk.m }); });
+  return g.map(x => { const e = ad.edit[x.h] || {}; const lk = x.whole ? { from: 'frase completa', m: '', py: ad.lang === 'zh' ? ad.toks.filter(t => t.w).map(t => lookupZh(t.t).py || '').join(' ').replace(/\s+/g, ' ').trim() : '' } : ad.lang === 'zh' ? lookupZh(x.h) : lookupEn(x.h); return Object.assign(x, { lk, py: e.py !== undefined ? e.py : lk.py, m: e.m !== undefined ? e.m : lk.m }); });
 }
 async function retok() {
   const t = ad.text.trim(); if (!t) { ad.toks = []; ad.sel = new Set(); return drawAdd(); }
   if (ad.lang === 'zh') await loadDict(t);
-  ad.toks = tokenize(ad.text, ad.lang, ad.charMode); ad.sel = new Set();
+  ad.toks = tokenize(ad.text, ad.lang, ad.charMode); ad.sel = new Set(); ad.whole = false;
   const words = ad.toks.filter(x => x.w);
   if (words.length === 1) ad.sel.add(ad.toks.indexOf(words[0]));
   drawAdd();
@@ -1248,6 +1298,7 @@ function drawAdd() {
   <textarea id="adText" class="${L === 'zh' ? 'hz' : ''}" style="min-height:70px;font-size:18px" placeholder="${L === 'zh' ? '例：我们要把这个计划落实到每个人。' : 'Ex.: She couldn’t fathom why the deal fell through.'}">${esc(ad.text)}</textarea>
   ${ad.toks.length ? `<label>2. Toca las palabras que no sabes</label>
   <div class="toks ${L === 'zh' ? 'hz' : ''}" id="adToks">${ad.toks.map((tk, i) => tk.w ? `<button class="tok ${ad.sel.has(i) ? 'on' : ''}" data-t="${i}">${esc(tk.t)}</button>` : `<span class="sep">${esc(tk.t)}</span>`).join('')}</div>
+  <div class="row" style="margin-top:8px"><button class="btn sm" id="adAll">${ic('plus')}Guardar la frase completa</button><span class="xs mute">como una sola tarjeta</span></div>
   <p class="xs mute" style="margin:6px 0 0">Toca dos seguidas para guardarlas juntas (${L === 'zh' ? 'por ejemplo una palabra de dos caracteres' : 'por ejemplo un phrasal verb como “fell through”'}).${L === 'zh' ? ` <button class="linkish" id="adChars">${ad.charMode ? 'Volver a palabras' : 'Separar en caracteres'}</button>` : ''}</p>` : ''}
   ${groups.length ? `<label>3. Revisa ${groups.length === 1 ? 'la palabra' : 'las ' + groups.length + ' palabras'}</label>
   <div class="adw">${groups.map((g, k) => `<div class="adrow" data-k="${k}">
@@ -1262,14 +1313,16 @@ function drawAdd() {
   <div class="row" style="margin-top:12px"><button class="btn pri" id="adSave">${ic('plus')}${groups.length === 1 ? 'Guardar y repasar' : 'Guardar ' + groups.length + ' y repasar'}</button><button class="btn" id="adAI" ${noAI ? 'disabled' : ''}>${ic('spark')}Completar con IA</button></div>
   ${inClaude() ? '<p class="xs mute" style="margin-top:6px">La IA gratis solo funciona en la versión de tu computadora. Aquí el diccionario llena lo que puede y tú escribes el resto.</p>' : !aiReady() ? '<p class="xs mute" style="margin-top:6px">Conecta Groq o Gemini en Ajustes para completar significados y traducciones con IA.</p>' : ''}
   <div class="ai" id="adOut"></div>` : (ad.toks.length ? '' : `<div class="row" style="margin-top:10px"><button class="btn pri" id="adGo">Siguiente</button></div>`)}
-  ${ad.saved.length ? `<div class="soft" style="margin-top:14px;padding:10px 14px"><b>Guardadas ahora:</b> <span class="${L === 'zh' ? 'hz' : ''}">${ad.saved.map(esc).join(' · ')}</span><div class="xs mute">Ya están en Repasar con su frase. Pega otra frase arriba para seguir.</div></div>` : ''}`;
+  ${ad.saved.length ? `<div class="soft" style="margin-top:14px;padding:10px 14px"><b>Guardadas ahora:</b> <span class="${L === 'zh' ? 'hz' : ''}">${ad.saved.map(esc).join(' · ')}</span><div class="xs mute">Ya están en Repasar con su frase. Pega otra frase arriba para seguir.</div><button class="btn sm" data-go="mias" style="margin-top:8px">${ic('bookmark')}Ver Mis palabras</button></div>` : ''}`;
   $('#adx').onclick = () => { $('#dlg').close(); render(); };
   $$('[data-al]').forEach(b => b.onclick = () => { ad.lang = b.dataset.al; ad.edit = {}; retok(); });
   const ta = $('#adText'); let tmr;
-  ta.oninput = () => { ad.text = ta.value; const l2 = sentLang(ta.value); if (ta.value.trim() && l2 !== ad.lang) ad.lang = l2; clearTimeout(tmr); tmr = setTimeout(async () => { const pos = ta.selectionStart; await retok(); const t2 = $('#adText'); t2.focus(); t2.setSelectionRange(pos, pos); }, 450); };
+  let comp = false; ta.addEventListener('compositionstart', () => { comp = true; }); ta.addEventListener('compositionend', () => { comp = false; ta.oninput(); });
+  ta.oninput = () => { ad.text = ta.value; if (comp) return; const l2 = sentLang(ta.value); if (ta.value.trim() && l2 !== ad.lang) ad.lang = l2; clearTimeout(tmr); tmr = setTimeout(async () => { if (comp) return; const pos = ta.selectionStart; await retok(); const t2 = $('#adText'); t2.focus(); t2.setSelectionRange(pos, pos); }, 700); };
   ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); clearTimeout(tmr); retok(); } };
   const go = $('#adGo'); if (go) go.onclick = () => retok();
-  const tk = $('#adToks'); if (tk) tk.onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const i = +b.dataset.t; ad.sel.has(i) ? ad.sel.delete(i) : ad.sel.add(i); drawAdd(); };
+  const tk = $('#adToks'); if (tk) tk.onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const i = +b.dataset.t; ad.whole = false; ad.sel.has(i) ? ad.sel.delete(i) : ad.sel.add(i); drawAdd(); };
+  const aal = $('#adAll'); if (aal) aal.onclick = () => { const ws = ad.toks.map((t, i) => t.w ? i : -1).filter(i => i >= 0); if (!ws.length) return; ad.sel = new Set(ws); ad.whole = true; drawAdd(); const b2 = $('#adSave'); if (b2) b2.scrollIntoView({ block: 'center' }); };
   const chb = $('#adChars'); if (chb) chb.onclick = () => { ad.charMode = !ad.charMode; retok(); };
   $$('.adrow').forEach(row => {
     const g = groups[+row.dataset.k];
@@ -1283,9 +1336,9 @@ function drawAdd() {
   const st = $('#adSt'); if (st) st.oninput = () => { ad.st = st.value; };
   const sv = $('#adSave'); if (sv) sv.onclick = () => {
     const gs = adGroups(); if (!gs.length) return;
-    saveMined(L, gs, ad.text, ad.st);
+    saveMined(L, gs, ad.text, ad.st); miLang = L; miTab = 'mias';
     ad.saved.push(...gs.map(x => x.h)); toast(gs.length === 1 ? 'Guardada con su frase. Ya está en Repasar.' : gs.length + ' palabras guardadas con su frase. Ya están en Repasar.');
-    Object.assign(ad, { text: '', toks: [], sel: new Set(), edit: {}, st: '', charMode: false }); drawAdd(); renderNav(); setTimeout(() => $('#adText') && $('#adText').focus(), 30);
+    Object.assign(ad, { text: '', toks: [], sel: new Set(), edit: {}, st: '', charMode: false, whole: false }); drawAdd(); renderNav(); setTimeout(() => $('#adText') && $('#adText').focus(), 30);
   };
   const ab = $('#adAI'); if (ab) ab.onclick = async () => {
     const gs = adGroups(); if (!gs.length || ad.busy) return; ad.busy = true; ab.disabled = true; $('#adOut').innerHTML = SHIM;
@@ -1303,14 +1356,32 @@ function drawAdd() {
 }
 
 /* ===== MIS PALABRAS ===== */
-let miQ = '', miEdit = null;
+let miQ = '', miEdit = null, miLang = null, miTab = 'mias';
+function deckRows(lang) { return Object.keys(S.srs).filter(k => k.startsWith(lang + '|')).map(wordById).filter(Boolean).sort((a, b) => S.srs[a.id].d - S.srs[b.id].d); }
+function miWordHTML(w, L, size) {
+  const r = L === 'zh' && rubyHTML(w.h, w.py);
+  return r ? `<span class="hz" style="font-size:${size}px;font-weight:700">${r}</span>` : `<span class="${L === 'zh' ? 'hz' : ''}" style="font-size:${L === 'zh' ? size : Math.round(size * 0.72)}px;font-weight:700">${esc(w.h)}</span> ${L === 'zh' ? pyHTML(w.py) : ''}`;
+}
 function rMias() {
-  const L = S.lang, rows = mineRows(L).reverse(), q = miQ.trim().toLowerCase();
-  const vis = q ? rows.filter(w => (w.h + ' ' + w.m + ' ' + (w.s || '') + ' ' + w.py).toLowerCase().includes(q)) : rows;
+  if (!miLang) miLang = !mineRows(S.lang).length && mineRows(S.lang === 'zh' ? 'en' : 'zh').length ? (S.lang === 'zh' ? 'en' : 'zh') : S.lang;
+  const L = miLang, q = miQ.trim().toLowerCase();
+  const cnt = { zh: mineRows('zh').length, en: mineRows('en').length }, dk = { zh: deckRows('zh').length, en: deckRows('en').length };
+  const rows = miTab === 'mias' ? mineRows(L).reverse() : deckRows(L);
+  const vis = (q ? rows.filter(w => (w.h + ' ' + w.m + ' ' + (w.s || '') + ' ' + w.py).toLowerCase().includes(q)) : rows).slice(0, 300);
   const due = id => { const c = S.srs[id]; if (!c) return 'sin repaso'; const d = c.d - Date.now(); return d <= 0 ? 'toca hoy' : 'en ' + fmtIvl(Math.ceil(d / DAY)); };
-  $('#v-mias').innerHTML = `<div class="head"><div class="sp"><div class="eyebrow">${L === 'zh' ? 'Chino' : 'Inglés'} · ${rows.length} ${rows.length === 1 ? 'palabra' : 'palabras'}</div><h1>Mis palabras</h1></div><button class="btn pri" data-act="add">${ic('plus')}Agregar desde una frase</button></div>
-  ${rows.length ? `<input type="search" id="miq" value="${esc(miQ)}" placeholder="Buscar en mis palabras" style="margin-bottom:12px">` : ''}
-  <div class="stack" id="miList">${vis.map(w => miEdit === w.id ? `<div class="card mine" data-id="${w.id}">
+  const n = k => `${k} ${k === 1 ? 'palabra' : 'palabras'}`;
+  const empty = miTab === 'mias'
+    ? `<div class="card empty"><div class="hz">句</div><h2 style="margin-top:12px">Todavía no guardas palabras en ${L === 'zh' ? 'chino' : 'inglés'}</h2><p class="mute">Cuando leas o escuches algo que no entiendes, pega la frase, toca la palabra y aparece aquí con su frase para repasarla en contexto.</p>${cnt[L === 'zh' ? 'en' : 'zh'] ? `<p class="small">Tienes ${n(cnt[L === 'zh' ? 'en' : 'zh'])} en ${L === 'zh' ? 'inglés' : 'chino'}. <button class="linkish" data-ml="${L === 'zh' ? 'en' : 'zh'}">Verlas</button></p>` : ''}<button class="btn pri" data-act="add">${ic('plus')}Agregar la primera</button></div>`
+    : `<div class="card empty"><h2>Tu repaso en ${L === 'zh' ? 'chino' : 'inglés'} está vacío</h2><p class="mute">Las palabras que pasas a repaso desde Aprender, Buscar o una frase salen aquí.</p></div>`;
+  $('#v-mias').innerHTML = `<div class="head"><div class="sp"><div class="eyebrow">Tu lista guardada</div><h1>Mis palabras</h1></div><button class="btn pri" data-act="add">${ic('plus')}Agregar desde una frase</button></div>
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+    <div class="seg" role="group" aria-label="Idioma"><button class="hz" data-ml="zh" aria-pressed="${L === 'zh'}">中文 · ${miTab === 'mias' ? cnt.zh : dk.zh}</button><button data-ml="en" aria-pressed="${L === 'en'}">English · ${miTab === 'mias' ? cnt.en : dk.en}</button></div>
+    <div class="seg" role="group" aria-label="Qué lista"><button data-mt="mias" aria-pressed="${miTab === 'mias'}">De mis frases</button><button data-mt="mazo" aria-pressed="${miTab === 'mazo'}">Todo mi repaso</button></div>
+  </div>
+  <p class="small mute" style="margin:0 0 10px">${miTab === 'mias' ? `Las que guardaste tú desde una frase: ${n(rows.length)}.` : `Todas las palabras en tu repaso, también las del HSK o del nivel de inglés: ${n(rows.length)}, primero las que tocan antes.`}</p>
+  ${rows.length ? `<input type="search" id="miq" value="${esc(miQ)}" placeholder="Buscar en esta lista" style="margin-bottom:12px">` : ''}
+  <div class="stack" id="miList">${miTab === 'mazo' ? vis.map(w => `<div class="card mine" data-id="${w.id}"><div class="row"><div class="sp">${miWordHTML(w, L, 24)}<div>${w.m ? esc(w.m) : '<span class="mute">Sin significado</span>'}</div><span class="tag" style="margin-top:4px">${esc(w.level === 'mia' ? 'De tus frases' : levelName(L, w.level))}</span></div><span class="tag">${due(w.id)}</span><button class="icon" data-mi="say" aria-label="Escuchar">${ic('vol')}</button></div></div>`).join('') || (rows.length ? '<p class="mute">Nada coincide con tu búsqueda.</p>' : empty)
+  : vis.map(w => miEdit === w.id ? `<div class="card mine" data-id="${w.id}">
       <label>Palabra</label><input type="text" data-e="h" value="${esc(w.h)}" class="${L === 'zh' ? 'hz' : ''}">
       ${L === 'zh' ? `<label>Pinyin</label><input type="text" data-e="py" value="${esc(w.py)}">` : ''}
       <label>Significado</label><input type="text" data-e="m" value="${esc(w.m)}">
@@ -1318,11 +1389,14 @@ function rMias() {
       <label>Traducción de la frase</label><input type="text" data-e="st" value="${esc(w.st || '')}">
       <div class="row" style="margin-top:10px"><button class="btn pri sm" data-mi="ok">Guardar</button><button class="btn sm" data-mi="cancel">Cancelar</button><span class="sp"></span><button class="btn sm ghost" data-mi="del" style="color:var(--red)">Borrar</button></div>
     </div>` : `<div class="card mine" data-id="${w.id}">
-      <div class="row"><div class="sp">${L === 'zh' && rubyHTML(w.h, w.py) ? `<span class="hz" style="font-size:28px;font-weight:700">${rubyHTML(w.h, w.py)}</span>` : `<span class="${L === 'zh' ? 'hz' : ''}" style="font-size:${L === 'zh' ? 28 : 20}px;font-weight:700">${esc(w.h)}</span> ${L === 'zh' ? pyHTML(w.py) : ''}`}<div>${w.m ? esc(w.m) : '<span class="mute">Sin significado todavía</span>'}</div></div><span class="tag">${due(w.id)}</span></div>
+      <div class="row"><div class="sp">${miWordHTML(w, L, 28)}<div>${w.m ? esc(w.m) : '<span class="mute">Sin significado todavía</span>'}</div></div><span class="tag">${due(w.id)}</span></div>
       ${w.s ? `<div class="ctx ${L === 'zh' ? 'hz' : ''}" style="margin-top:8px">${hlSent(w.s, w.h, L)}</div>${w.st ? `<div class="small mute">${esc(w.st)}</div>` : ''}` : ''}
       <div class="row" style="margin-top:8px"><button class="btn sm" data-mi="say">${ic('vol')}Palabra</button>${w.s ? `<button class="btn sm" data-mi="sent">${ic('vol')}Frase</button>` : ''}<span class="sp"></span><button class="btn sm ghost" data-mi="edit">${ic('pen')}Editar</button></div>
-    </div>`).join('') || (rows.length ? '<p class="mute">Nada coincide con tu búsqueda.</p>' : `<div class="card empty"><div class="hz">句</div><h2 style="margin-top:12px">Guarda palabras desde frases reales</h2><p class="mute">Cuando leas o escuches algo que no entiendes, pega la frase aquí, toca la palabra que no sabes y Bambú la guarda con su frase para repasarla en contexto.</p><button class="btn pri" data-act="add">${ic('plus')}Agregar la primera</button></div>`)}</div>`;
-  const qi = $('#miq'); if (qi) qi.oninput = () => { miQ = qi.value; const p = qi.selectionStart; rMias(); const n = $('#miq'); n.focus(); n.setSelectionRange(p, p); };
+    </div>`).join('') || (rows.length ? '<p class="mute">Nada coincide con tu búsqueda.</p>' : empty)}</div>
+  ${vis.length === 300 && rows.length > 300 ? '<p class="small mute">Se muestran 300. Usa la búsqueda para encontrar el resto.</p>' : ''}`;
+  $$('[data-ml]', $('#v-mias')).forEach(b => b.onclick = () => { miLang = b.dataset.ml; miEdit = null; miQ = ''; rMias(); });
+  $$('[data-mt]', $('#v-mias')).forEach(b => b.onclick = () => { miTab = b.dataset.mt; miEdit = null; miQ = ''; rMias(); });
+  const qi = $('#miq'); if (qi) qi.oninput = () => { miQ = qi.value; const p = qi.selectionStart; rMias(); const nq = $('#miq'); nq.focus(); nq.setSelectionRange(p, p); };
   $('#miList').onclick = e => {
     const b = e.target.closest('[data-mi]'); if (!b) return; const id = b.closest('[data-id]').dataset.id, w = wordById(id), i = +id.split('|')[2], a = b.dataset.mi;
     if (a === 'say') speak(w.h, L); else if (a === 'sent') speak(w.s, L);
@@ -1348,7 +1422,7 @@ function playEx(a, text, slow) {
   if (!a || /claude|claudeusercontent/.test(location.hostname)) return speak(text, 'zh', slow);
   exAudio = new Audio(EX_AUDIO + a + (slow ? '_slow' : '') + '.mp3');
   exAudio.onerror = () => speak(text, 'zh', slow);
-  exAudio.play().catch(() => speak(text, 'zh', slow));
+  try { const pp = exAudio.play(); if (pp && pp.catch) pp.catch(() => speak(text, "zh", slow)); } catch (e) { speak(text, "zh", slow); }
 }
 async function exInto(el, w, n) {
   if (!el) return;
@@ -1375,6 +1449,114 @@ async function zhCharsInto(el, w) {
   const other = cedGet(w.h) && cedGet(w.h).filter(r => r[0].toLowerCase() !== (w.py || '').toLowerCase());
   el.innerHTML = chars.map(c => { const b = bestReading(c); const rel = all.filter(r => r[0] !== w.h && r[0].includes(c)).sort((a, b2) => a[0].length - b2[0].length).slice(0, 5); return `<div style="display:flex;gap:12px;align-items:flex-start;margin:8px 0"><div class="hz" style="font-size:34px;line-height:1;min-width:40px;text-align:center;color:var(--text)">${esc(c)}</div><div style="flex:1"><div style="color:var(--text)"><b>${esc(b ? b[0] : '')}</b> ${esc(b ? b[1].split(';').slice(0, 3).join(';') : '')}</div>${rel.length ? `<div class="xs" style="margin-top:2px">También en: ${rel.map(r => `<span class="hz">${esc(r[0])}</span> ${esc(r[1])}`).join(' · ')}</div>` : ''}</div></div>`; }).join('')
     + (other && other.length ? `<div class="xs" style="margin-top:6px">Otras lecturas de ${esc(w.h)}: ${other.slice(0, 3).map(r => `<b>${esc(r[0])}</b> ${esc(r[1].split(';').slice(0, 2).join(';'))}`).join(' · ')}</div>` : '');
+}
+
+/* ===== GRAMÁTICA (HSK 1-4) ===== */
+let gLv = 1, gSel = null, gQ = null;
+const gDone = id => !!(S.gram && S.gram[id] && S.gram[id].ok);
+async function gramExamples(p) {
+  const re = new RegExp(p[5]), lv0 = p[1], order = [lv0];
+  for (let k = lv0 - 1; k >= 1; k--) order.push(k); for (let k = lv0 + 1; k <= 7; k++) order.push(k);
+  const out = [], seen = new Set();
+  const take = (l, max) => {
+    const rows = ((window.EXS || {})[l] || []).filter(r => !seen.has(r[0]) && re.test(r[0]) && r[0].length >= 5 && r[0].length <= max && r[5] && r[5].length >= 3);
+    rows.sort((a, b) => Math.abs(a[0].length - 11) - Math.abs(b[0].length - 11));
+    for (const r of rows) { if (out.length >= 10) break; seen.add(r[0]); out.push({ lv: l, zh: r[0], py: r[1], en: r[2], a: r[4], toks: r[5] }); }
+  };
+  for (const max of [24, 40]) {
+    for (const l of order) {
+      if (out.length >= 6) break;
+      try { await loadScript('ex-' + l + '.js'); } catch (e) { continue; }
+      take(l, max);
+    }
+    if (out.length >= 6) break;
+  }
+  const own = ((window.GRAM_EX || {})[p[0]] || []);
+  for (const x of own) if (out.length < 6 && !seen.has(x[0])) out.push({ lv: lv0, zh: x[0], py: x[1], en: x[2], a: null, toks: x[3].split(' ').map(w => [w, '', '']) });
+  return out;
+}
+function gramKeyIn(s, p) { const m = s.match(new RegExp(p[5])); if (!m) return null; const k = m[1] || (s.includes(p[6]) ? p[6] : m[0]); return s.includes(k) ? k : null; }
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+async function rGram() {
+  const el = $('#v-gramatica');
+  if (S.lang !== 'zh') { el.innerHTML = `<div class="head"><div class="sp"><div class="eyebrow">Inglés</div><h1>Gramática</h1></div></div><div class="card empty"><p class="mute">Por ahora las lecciones de gramática son de chino, HSK 1 a 4.</p><button class="btn pri" data-lang="zh">Ver la gramática de chino</button></div>`; return; }
+  try { await loadScript('grammar-zh.js'); } catch (e) { el.innerHTML = '<div class="card empty"><p class="mute">No pude cargar las lecciones. Revisa tu conexión.</p></div>'; return; }
+  const G = window.GRAM || []; S.gram = S.gram || {};
+  if (gSel) return rGramPoint(el, G.find(p => p[0] === gSel));
+  const lvls = [1, 2, 3, 4], cnt = l => G.filter(p => p[1] === l), doneN = l => cnt(l).filter(p => gDone(p[0])).length;
+  const all = G.length, allDone = G.filter(p => gDone(p[0])).length;
+  el.innerHTML = `<div class="head"><div class="sp"><div class="eyebrow">Chino · ${allDone} de ${all} lecciones</div><h1>Gramática</h1><p class="mute" style="margin:0">Cada lección tiene la estructura, ejemplos reales con audio y ejercicios para ordenar y completar.</p></div></div>
+  <div class="subtabs" role="group" aria-label="Nivel">${lvls.map(l => `<button data-gl="${l}" aria-pressed="${l === gLv}">HSK ${l} <span class="tag" style="padding:1px 8px">${doneN(l)}/${cnt(l).length}</span></button>`).join('')}</div>
+  <div class="meter" style="margin:0 0 16px"><i style="width:${Math.round(100 * doneN(gLv) / Math.max(1, cnt(gLv).length))}%"></i></div>
+  <div class="glist">${cnt(gLv).map((p, i) => `<button class="gitem ${gDone(p[0]) ? 'done' : ''}" data-gp="${p[0]}"><span class="gn">${gDone(p[0]) ? ic('check') : i + 1}</span><span class="sp"><b>${esc(p[2])}</b><span class="gpat hz">${esc(p[3])}</span></span>${ic('chev', 'opacity:.5')}</button>`).join('')}</div>`;
+  el.onclick = e => {
+    const l = e.target.closest('[data-gl]'); if (l) { gLv = +l.dataset.gl; rGram(); return; }
+    const b = e.target.closest('[data-gp]'); if (b) { gSel = b.dataset.gp; gQ = null; rGram(); scrollTo(0, 0); }
+  };
+}
+async function rGramPoint(el, p) {
+  if (!p) { gSel = null; return rGram(); }
+  const G = window.GRAM, idx = G.indexOf(p), nxt = G[idx + 1];
+  el.innerHTML = `<div class="head"><button class="btn sm ghost" id="gback">${ic('back')}HSK ${p[1]}</button></div><div class="card"><p class="mute">Cargando ejemplos…</p></div>`;
+  const xs = await gramExamples(p);
+  if (gSel !== p[0]) return;
+  const ex = xs.slice(0, 4);
+  if (!gQ || gQ.id !== p[0]) {
+    const base = shuffle(xs), pool = Array.from({ length: Math.min(4, base.length * 2) }, (_, k) => base[k % base.length]), keys = [...new Set(G.filter(q => q[1] <= Math.max(2, p[1])).map(q => q[6]))];
+    gQ = { id: p[0], i: 0, ok: 0, items: pool.map((x, k) => {
+      const key = gramKeyIn(x.zh, p);
+      if ((base.length >= 4 ? k % 2 === 0 : k < base.length) && key) { const opts = shuffle([key, ...shuffle(keys.filter(o => o !== key && !x.zh.includes(o))).slice(0, 3)]); return { t: 'cloze', x, key, opts }; }
+      const toks = x.toks.map(t => t[0]).filter(t => isHan(t[0]) || /\w/.test(t));
+      return { t: 'order', x, toks, mix: shuffle(toks.map((w, i) => ({ w, i }))), pick: [] };
+    }) };
+  }
+  const exHTML = ex.map((x, i) => `<div class="exs"><div class="ctx hz rbs" style="margin:8px 0 2px">${rubyHTML(x.zh, x.py, gramKeyIn(x.zh, p) || '') || esc(x.zh)}</div><div class="row" style="gap:8px;align-items:center"><button class="icon" data-gpl="${i}" aria-label="Escuchar" style="width:36px;height:36px">${ic('vol')}</button><span class="small mute sp">${esc(x.en)}</span></div></div>`).join('') || '<p class="mute small">No encontré ejemplos para este punto todavía.</p>';
+  el.innerHTML = `<div class="head"><button class="btn sm ghost" id="gback">${ic('back')}HSK ${p[1]}</button><span class="sp"></span>${gDone(p[0]) ? `<span class="tag jade">${ic('check', 'width:14px;height:14px')} Completada</span>` : ''}</div>
+  <div class="detail" style="margin-top:0">
+    <div class="stack">
+      <div class="card"><div class="eyebrow">HSK ${p[1]} · Lección ${G.filter(q => q[1] === p[1]).indexOf(p) + 1}</div><h1 style="font-size:clamp(24px,3vw,32px);margin-top:6px">${esc(p[2])}</h1>
+        <div class="gform hz">${esc(p[3])}</div><p style="margin:12px 0 0">${esc(p[4])}</p>
+        <div class="row" style="margin-top:12px"><button class="btn sm" id="gai" ${aiReady() ? '' : 'disabled title="Pon una clave de IA en Ajustes"'}>${ic('spark')}Explícamelo más</button></div><div class="ai" id="gaiout"></div></div>
+      <div class="card"><h2>Ejemplos</h2>${exHTML}</div>
+    </div>
+    <div class="card" id="gquiz"></div>
+  </div>
+  ${nxt && nxt[1] === p[1] ? `<div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn" id="gnext">Siguiente: ${esc(nxt[2])}${ic('chev')}</button></div>` : ''}`;
+  $('#gback').onclick = () => { gSel = null; gQ = null; rGram(); };
+  const gn = $('#gnext'); if (gn) gn.onclick = () => { gSel = nxt[0]; gQ = null; rGram(); scrollTo(0, 0); };
+  $$('[data-gpl]').forEach(b => b.onclick = () => { const x = ex[+b.dataset.gpl]; playEx(x.a, x.zh); });
+  $('#gai').onclick = e => aiInto($('#gaiout'), [{ role: 'user', content: `Explícame en español, para un hispanohablante de nivel HSK ${p[1]}, el punto de gramática china "${p[2]}" (${p[3]}). Incluye: cuándo se usa, el error más común de los hispanohablantes, y 3 ejemplos nuevos con caracteres, pinyin y traducción. Sé breve y claro.` }], e.currentTarget);
+  gramQuiz(p);
+}
+function gramQuiz(p) {
+  const box = $('#gquiz'); if (!box) return; const q = gQ;
+  if (!q.items.length) { box.innerHTML = '<h2>Práctica</h2><p class="mute small">Aún no hay ejercicios para este punto.</p>'; return; }
+  if (q.i >= q.items.length) {
+    const pass = q.ok >= Math.ceil(q.items.length * 0.75);
+    if (pass && !gDone(p[0])) { S.gram[p[0]] = { ok: 1, t: Date.now() }; logAdd('g'); save(); confetti(); }
+    box.innerHTML = `<h2>Práctica</h2><div class="empty" style="padding:20px 8px"><div class="score" style="color:${pass ? 'var(--jade)' : 'var(--bad)'}">${q.ok}/${q.items.length}</div><p>${pass ? '¡Lección completada!' : 'Casi. Repasa los ejemplos y vuelve a intentarlo.'}</p><button class="btn ${pass ? '' : 'pri'}" id="gagain">Practicar otra vez</button></div>`;
+    $('#gagain').onclick = () => { gQ = null; rGram(); };
+    return;
+  }
+  const it = q.items[q.i], head = `<div class="row"><h2 class="sp" style="margin:0">Práctica</h2><span class="tag">${q.i + 1} de ${q.items.length}</span></div><div class="meter" style="margin:10px 0 14px"><i style="width:${100 * q.i / q.items.length}%"></i></div>`;
+  const next = ok => { if (ok) q.ok++; q.i++; setTimeout(() => gramQuiz(p), ok ? 700 : 1600); };
+  if (it.t === 'cloze') {
+    const gap = it.x.zh.replace(it.key, '＿'.repeat([...it.key].length));
+    box.innerHTML = head + `<p class="small mute">Completa la frase.</p><div class="ctx hz" style="font-size:22px;text-align:center">${esc(gap)}</div><p class="small mute" style="text-align:center">${esc(it.x.en)}</p><div class="opts" style="margin:12px auto 0">${it.opts.map(o => `<button class="hz" data-o="${esc(o)}" style="font-size:24px">${esc(o)}</button>`).join('')}</div><div id="gfb" class="small" style="margin-top:10px;text-align:center"></div>`;
+    box.onclick = e => { const b = e.target.closest('[data-o]'); if (!b || box.dataset.lock === '1') return; box.dataset.lock = '1'; const ok = b.dataset.o === it.key; b.classList.add(ok ? 'ok' : 'bad'); if (!ok) $$('#gquiz [data-o]').find(x => x.dataset.o === it.key).classList.add('ok'); $('#gfb').innerHTML = (ok ? '¡Bien! ' : 'Era <b class="hz">' + esc(it.key) + '</b>. ') + '<span class="hz">' + esc(it.x.zh) + '</span>'; playEx(it.x.a, it.x.zh); setTimeout(() => { box.dataset.lock = ''; }, 1500); next(ok); };
+  } else {
+    const draw = () => {
+      box.innerHTML = head + `<p class="small mute">Ordena las palabras para formar la frase.</p><p class="small" style="text-align:center;margin:0 0 8px">${esc(it.x.en)}</p><div class="gans hz">${it.pick.map(k => `<button class="gtok on" data-u="${k}">${esc(it.mix[k].w)}</button>`).join('') || '<span class="mute small">Toca las palabras en orden</span>'}</div><div class="gbank hz">${it.mix.map((m, k) => `<button class="gtok" data-k="${k}" ${it.pick.includes(k) ? 'disabled' : ''}>${esc(m.w)}</button>`).join('')}</div><div class="row" style="margin-top:12px;justify-content:center"><button class="btn sm ghost" id="gclr">Borrar</button><button class="btn pri" id="gchk" ${it.pick.length === it.mix.length ? '' : 'disabled'}>Comprobar</button></div><div id="gfb" class="small" style="margin-top:10px;text-align:center"></div>`;
+      $('#gclr').onclick = () => { it.pick = []; draw(); };
+      $('#gchk').onclick = () => {
+        it.checked = true; const got = it.pick.map(k => it.mix[k].w).join(''), ok = got === it.toks.join('');
+        $('#gchk').disabled = true; $('#gfb').innerHTML = (ok ? '<b style="color:var(--jade)">¡Correcto!</b> ' : '<b style="color:var(--bad)">Así va:</b> ') + `<span class="hz">${rubyHTML(it.x.zh, it.x.py) || esc(it.x.zh)}</span>`;
+        playEx(it.x.a, it.x.zh); next(ok);
+      };
+    };
+    box.onclick = e => { const k = e.target.closest('[data-k]'), u = e.target.closest('[data-u]'); if (k && !k.disabled) { it.pick.push(+k.dataset.k); draw(); } else if (u && !it.checked) { it.pick = it.pick.filter(x => x !== +u.dataset.u); draw(); } };
+    draw();
+  }
 }
 
 /* ===== AJUSTES ===== */
