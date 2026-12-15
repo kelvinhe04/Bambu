@@ -47,6 +47,7 @@ Cada persona usa su propia clave de IA; no pongas una clave tuya en el código.
 - Datos de trazos: hanzi-writer-data / Make Me a Hanzi (Arphic Public License). Librería hanzi-writer (MIT).
 - Vocabulario académico de inglés: New Academic Word List (NAWL 1.2) de Browne, Culligan y Phillips, licencia CC BY-SA 4.0 (newgeneralservicelist.com). Significados en español añadidos para Bambú, bajo la misma licencia.
 - Listas de inglés B2 alto y C1: apuntes propios.
+- Ejemplos en chino: 9.931 oraciones graduadas HSK 3.0 con pinyin, traducción al inglés, gramática y audio (hsk-sentences-audio, CC BY-SA 4.0). El audio se reproduce desde su repositorio; sin conexión usa la voz del dispositivo.
 
 ## Agregar palabras desde una frase
 - Botón **Agregar palabra** (barra lateral, botón rojo + arriba en el móvil, Hoy, Aprender y Mis palabras).
@@ -54,4 +55,4 @@ Cada persona usa su propia clave de IA; no pongas una clave tuya en el código.
 - Cada palabra queda en Repasar con su frase: la ves resaltada, y en algunos repasos la frase aparece con un hueco para completar.
 - **Mis palabras** muestra todo lo que guardaste, con su frase, para buscar, escuchar, editar o borrar.
 
-Créditos de datos: NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips), CC-CEDICT (CC BY-SA 4.0, MDBG) y hanzi-writer-data (Make Me a Hanzi, LGPL).
+Créditos de datos: oraciones de ejemplo HSK 3.0 de hsk-sentences-audio (CC BY-SA 4.0, github.com/no7z/hsk-sentences-audio), NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips), CC-CEDICT (CC BY-SA 4.0, MDBG) y hanzi-writer-data (Make Me a Hanzi, LGPL).

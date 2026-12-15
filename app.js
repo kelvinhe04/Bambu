@@ -431,6 +431,7 @@ function rAprender() {
       ${w.s ? `<div class="ctx ${L === 'zh' ? 'hz' : ''}" style="margin-top:12px">${hlSent(w.s, w.h, L)}</div>${w.st ? `<p class="small mute" style="text-align:center;margin:4px 0 0">${esc(w.st)}</p>` : ''}` : ''}
       <div style="display:flex;justify-content:center">${extLinks(w)}</div>
     </div>
+    ${L === 'zh' ? `<div class="card" id="zhInfo"><div class="eyebrow">Carácter por carácter</div><div id="zhChars" class="small mute">Cargando…</div><div class="eyebrow" style="margin-top:14px">Ejemplos</div><div id="zhEx" class="small mute">Cargando…</div></div>` : ''}
     <div class="card">
       <div class="eyebrow">Significado</div>${/buscar en pleco/i.test(w.m) ? `<p class="small mute" style="margin-top:4px">Tu lista no trae el significado de esta palabra. Búscalo con el enlace del diccionario y escríbelo aquí; se usará en toda la app.</p><div class="row"><input type="text" id="myMean" placeholder="Significado" style="flex:1"><button class="btn sm" id="saveMean">Guardar</button></div>` : `<p style="font-size:19px;font-weight:600;margin-top:4px">${esc(w.m)}</p>`}
       <label for="myMn">${ic('bulb', 'width:16px;height:16px;vertical-align:-3px')} Mi truco para recordarla</label>
@@ -463,6 +464,7 @@ function rAprender() {
   const kn = $('#known'); if (kn) kn.onclick = () => { addCard(w.id, true); selW = Math.min(selW + 1, dw.length - 1); render(); };
   $('#nextW').onclick = () => { selW = (selW + 1) % dw.length; rAprender(); };
   const lg = $('#lwGo'); if (lg) lg.onclick = () => learnWrite(w);
+  if (L === 'zh') { zhCharsInto($('#zhChars'), w); exInto($('#zhEx'), w, 3); }
   const lsk = $('#lwSkip'); if (lsk) lsk.onclick = () => { lwDone[w.id] = 'skip'; $('#lwinfo').textContent = 'Saltaste la escritura. Volverá en tus repasos.'; lsk.remove(); };
 }
 /* Escribir dentro de Aprender: por cada carácter, calcar con guía y luego de memoria */
@@ -526,7 +528,7 @@ function rRepasar() {
   if (!shown && mode === 'producir') inp = tin('English', 420);
   if (!shown && mode === 'oir' && L === 'en') inp = tin('Type it', 420);
   if (!shown && (mode === 'oir' || mode === 'frase') && L === 'zh') { const pool = zhPool(w).filter(x => x.h !== w.h && x.h.length === w.h.length); const opts = [w]; while (opts.length < 4 && pool.length) opts.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); opts.sort(() => Math.random() - .5); inp = `<div class="opts" id="qopts">${opts.map(o => `<button class="hz" data-h="${esc(o.h)}">${esc(o.h)}</button>`).join('')}</div>`; }
-  const ans = `<div class="answer">${L === 'zh' ? `<div class="hz" style="font-size:52px;line-height:1.1">${esc(w.h)}</div><div style="font-size:24px">${pyHTML(w.py)}</div>` : `<div style="font-size:32px;font-weight:800">${esc(w.h)}</div>`}<p style="max-width:640px;margin:8px auto;font-size:17px">${esc(w.m)}</p>${S.mn[w.id] ? `<p class="small" style="max-width:640px;margin:0 auto 6px">${ic('bulb', 'width:14px;height:14px;vertical-align:-2px')} ${esc(S.mn[w.id])}</p>` : ''}${S.notes[w.id] ? `<p class="small mute" style="max-width:640px;margin:0 auto">Tu oración: ${esc(S.notes[w.id])}</p>` : ''}${w.s ? `<div class="ctx ${L === 'zh' ? 'hz' : ''}" style="margin:10px auto 0">${hlSent(w.s, w.h, L)}</div>${w.st ? `<p class="small mute" style="max-width:640px;margin:4px auto 0">${esc(w.st)}</p>` : ''}` : ''}<div class="row" style="justify-content:center;margin-top:8px"><button class="btn sm" id="qsp">${ic('vol')}Escuchar</button>${w.s ? `<button class="btn sm" id="qss">${ic('vol')}Frase</button>` : ''}</div></div>`;
+  const ans = `<div class="answer">${L === 'zh' ? `<div class="hz" style="font-size:52px;line-height:1.1">${esc(w.h)}</div><div style="font-size:24px">${pyHTML(w.py)}</div>` : `<div style="font-size:32px;font-weight:800">${esc(w.h)}</div>`}<p style="max-width:640px;margin:8px auto;font-size:17px">${esc(w.m)}</p>${S.mn[w.id] ? `<p class="small" style="max-width:640px;margin:0 auto 6px">${ic('bulb', 'width:14px;height:14px;vertical-align:-2px')} ${esc(S.mn[w.id])}</p>` : ''}${S.notes[w.id] ? `<p class="small mute" style="max-width:640px;margin:0 auto">Tu oración: ${esc(S.notes[w.id])}</p>` : ''}${w.s ? `<div class="ctx ${L === 'zh' ? 'hz' : ''}" style="margin:10px auto 0">${hlSent(w.s, w.h, L)}</div>${w.st ? `<p class="small mute" style="max-width:640px;margin:4px auto 0">${esc(w.st)}</p>` : ''}` : ''}<div class="row" style="justify-content:center;margin-top:8px"><button class="btn sm" id="qsp">${ic('vol')}Escuchar</button>${w.s ? `<button class="btn sm" id="qss">${ic('vol')}Frase</button>` : ''}</div>${L === 'zh' && !w.s ? '<div id="qex" style="max-width:640px;margin:10px auto 0;text-align:left"></div>' : ''}</div>`;
   const total = rv.done + ids.length;
   el.innerHTML = `<div class="head"><h1 class="sp">Repasar</h1>${undoBtn}</div>
   <div class="sess"><span class="small mute">${rv.done} de ${total}</span><div class="meter"><i style="width:${total ? 100 * rv.done / total : 0}%"></i></div><span class="tag">${ids.length} pendientes</span></div>
@@ -561,6 +563,7 @@ function rRepasar() {
   }
   const qsp = $('#qsp'); if (qsp) qsp.onclick = () => speak(w.h, L);
   const qss = $('#qss'); if (qss) qss.onclick = () => speak(w.s, L);
+  const qex = $('#qex'); if (qex) exInto(qex, w, 1);
   $$('.grades button').forEach(b => b.onclick = () => {
     const g = +b.dataset.g; rv.undo = { id: w.id, prev: Object.assign({}, S.srs[w.id]), g, day: todayKey() };
     grade(w.id, g); rv.done++; if (g >= 3) rv.ok++; rv.cur = null; render();
@@ -1160,6 +1163,50 @@ function rMias() {
     else if (a === 'ok') { const f = k => { const el = $(`[data-id="${id}"] [data-e="${k}"]`); return el ? el.value.trim() : ''; }; const h = f('h'); if (!h) return toast('La palabra no puede quedar vacía.'); S.custom[L][i] = L === 'zh' ? [h, numToMarks(f('py')), f('m'), f('s'), f('st')] : [h, f('m'), f('s'), f('st')]; delete S.mean[id]; miEdit = null; searchIdx = null; save(); toast('Guardado.'); rMias(); }
     else if (a === 'del') { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Toca otra vez para borrar'; return; } S.custom[L][i] = L === 'zh' ? ['', '', '', '', ''] : ['', '', '', '']; delete S.srs[id]; delete S.mn[id]; delete S.notes[id]; delete S.mean[id]; miEdit = null; searchIdx = null; save(); toast('Borrada.'); render(); }
   };
+}
+
+/* ===== EJEMPLOS Y DESGLOSE (sin salir de la app) ===== */
+const EX_AUDIO = 'https://raw.githubusercontent.com/no7z/hsk-sentences-audio/main/dist/audio/';
+async function exFor(h) {
+  await loadScript('ex-idx.js').catch(() => {});
+  const ids = ((window.EXI && EXI[h]) || '').split(',').filter(Boolean);
+  const lvs = [...new Set(ids.map(x => x.split('.')[0]))];
+  await Promise.all(lvs.map(l => loadScript('ex-' + l + '.js').catch(() => {})));
+  return ids.map(x => { const [l, k] = x.split('.'); const r = window.EXS && EXS[l] && EXS[l][+k]; return r ? { lv: +l, zh: r[0], py: r[1], en: r[2], gp: r[3], a: r[4], toks: r[5] } : null; }).filter(Boolean);
+}
+let exAudio = null;
+function playEx(a, text, slow) {
+  try { if (exAudio) exAudio.pause(); } catch (e) {}
+  if (!a || /claude|claudeusercontent/.test(location.hostname)) return speak(text, 'zh', slow);
+  exAudio = new Audio(EX_AUDIO + a + (slow ? '_slow' : '') + '.mp3');
+  exAudio.onerror = () => speak(text, 'zh', slow);
+  exAudio.play().catch(() => speak(text, 'zh', slow));
+}
+async function exInto(el, w, n) {
+  if (!el) return;
+  let xs = [];
+  try { xs = (await exFor(w.h)).slice(0, n); } catch (e) {}
+  if (!el.isConnected) return;
+  if (!xs.length) { el.innerHTML = n > 1 ? `<p class="small mute" style="margin:4px 0">Aún no hay ejemplos para esta palabra.${aiReady() ? ' Usa “Explicación completa” para que la IA te dé dos.' : ''}</p>` : ''; return; }
+  el.innerHTML = xs.map((x, i) => `<div class="exs"><div class="ctx hz" style="margin:6px 0 2px">${hlSent(x.zh, w.h, 'zh')}</div><div class="small">${esc(x.py)}</div><div class="small mute">${esc(x.en)}</div>${x.gp ? `<div class="xs" style="margin-top:4px"><span class="tag">Gramática</span> ${esc(x.gp)}</div>` : ''}<div class="row" style="margin-top:6px;gap:6px"><button class="btn sm" data-exp="${i}">${ic('vol')}Oír</button><button class="btn sm" data-exs="${i}">${ic('slow')}Lento</button><span class="xs mute">HSK ${x.lv > 6 ? '7-9' : x.lv}</span></div>${x.toks && x.toks.length ? `<details style="margin-top:6px"><summary class="xs">Palabra por palabra</summary><div class="xs" style="margin-top:4px;line-height:1.7">${x.toks.map(t => `<span style="white-space:nowrap;margin-right:10px"><b class="hz">${esc(t[0])}</b> ${esc(t[1])} · ${esc(t[2])}</span>`).join(' ')}</div></details>` : ''}</div>`).join('');
+  el.onclick = e => { const b = e.target.closest('[data-exp],[data-exs]'); if (!b) return; const x = xs[+(b.dataset.exp ?? b.dataset.exs)]; playEx(x.a, x.zh, b.dataset.exs !== undefined); };
+}
+function aiReady() { try { return !!((S.ai.provider === 'groq' && S.ai.groqKey) || (S.ai.provider === 'gemini' && S.ai.geminiKey) || S.ai.provider === 'ollama'); } catch (e) { return false; } }
+function bestReading(c) {
+  const rs = cedGet(c); if (!rs) return null;
+  const bad = d => /^(surname|variant of|old variant|see |abbr\.|used in|\(old\)|Japanese variant|erhua variant)/i.test(d);
+  const sc = e => (/^[a-zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü]/.test(e[0]) ? 2 : 0) + (bad(e[1]) ? 0 : 2);
+  let best = rs[0]; for (const e of rs) if (sc(e) > sc(best)) best = e; return best;
+}
+async function zhCharsInto(el, w) {
+  if (!el) return;
+  const chars = [...new Set([...w.h].filter(isHan))];
+  await loadDict(chars.join(''));
+  if (!el.isConnected) return;
+  const all = []; for (const lv of ['1-3', '4', '5', '6']) list('zh', lv).forEach(r => r && r[0] && all.push(r));
+  const other = cedGet(w.h) && cedGet(w.h).filter(r => r[0].toLowerCase() !== (w.py || '').toLowerCase());
+  el.innerHTML = chars.map(c => { const b = bestReading(c); const rel = all.filter(r => r[0] !== w.h && r[0].includes(c)).sort((a, b2) => a[0].length - b2[0].length).slice(0, 5); return `<div style="display:flex;gap:12px;align-items:flex-start;margin:8px 0"><div class="hz" style="font-size:34px;line-height:1;min-width:40px;text-align:center;color:var(--text)">${esc(c)}</div><div style="flex:1"><div style="color:var(--text)"><b>${esc(b ? b[0] : '')}</b> ${esc(b ? b[1].split(';').slice(0, 3).join(';') : '')}</div>${rel.length ? `<div class="xs" style="margin-top:2px">También en: ${rel.map(r => `<span class="hz">${esc(r[0])}</span> ${esc(r[1])}`).join(' · ')}</div>` : ''}</div></div>`; }).join('')
+    + (other && other.length ? `<div class="xs" style="margin-top:6px">Otras lecturas de ${esc(w.h)}: ${other.slice(0, 3).map(r => `<b>${esc(r[0])}</b> ${esc(r[1].split(';').slice(0, 2).join(';'))}`).join(' · ')}</div>` : '');
 }
 
 /* ===== AJUSTES ===== */
