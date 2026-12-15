@@ -1694,6 +1694,8 @@ function openSettings(focus) {
   <label for="smy">Palabras de tu lista por día</label><select id="smy">${[0, 3, 5, 8, 10, 15, 20].map(n => `<option value="${n}" ${n === myPerDay() ? 'selected' : ''}>${n ? n + ' por idioma' : 'Ninguna'}</option>`).join('')}</select>
   <p class="small mute">Te llegan en Aprender cuando terminas las nuevas del día del HSK o del inglés. Las que guardas desde una frase entran al repaso al momento.</p>
   <div class="row"><button class="btn sm" data-act="add">${ic('plus')}Agregar desde una frase</button><button class="btn sm" id="simp">${ic('dl')}Importar lista</button><button class="btn sm" data-go="mias">Ver mis palabras</button></div>
+  <h3 style="margin-top:16px" id="ssync">Sincronizar celu y compu</h3>
+  <div id="syncBox"></div>
   <h3 style="margin-top:16px">Respaldo</h3>
   <div class="row"><button class="btn sm" id="scopy">Copiar mi progreso</button><button class="btn sm" id="spaste">Restaurar desde texto</button><button class="btn sm" id="sanki">${ic('dl')}Exportar a Anki</button></div>
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
@@ -1735,13 +1737,15 @@ function openSettings(focus) {
     S.exam.zh = $('#sze').value; S.exam.en = $('#see').value; S.myPer = +$('#smy').value; S.voice.rate = +$('#srate').value; S.theme = $('#sth').value; applyTheme(); exTab = null;
     S.setup = true; save(); close(); toast('Guardado.'); render();
   };
+  drawSync();
   $('#dlg').showModal();
   if (focus === 'ia') setTimeout(() => $('#sia').scrollIntoView(), 50);
+  if (focus === 'sync') setTimeout(() => $('#ssync').scrollIntoView(), 50);
 }
 
 /* ===== Sincronía opcional cuando la página corre dentro de Claude ===== */
 let db = null, uid = null;
-async function cloudSave() { if (!db || !uid) return; try { const s = Object.assign({}, S, { ai: Object.assign({}, S.ai, { groqKey: '', geminiKey: '' }) }); await db.doc('data/users/' + uid + '/ritmo').set({ json: JSON.stringify(s), t: S.t }); } catch (e) {} }
+async function cloudSave() { fbSoon(); if (!db || !uid) return; try { const s = Object.assign({}, S, { ai: Object.assign({}, S.ai, { groqKey: '', geminiKey: '' }) }); await db.doc('data/users/' + uid + '/ritmo').set({ json: JSON.stringify(s), t: S.t }); } catch (e) {} }
 (async () => {
   if (!window.claude || !claude.use) return;
   try { dict = await claude.use('dictation'); } catch (e) {}
@@ -1751,6 +1755,114 @@ async function cloudSave() { if (!db || !uid) return; try { const s = Object.ass
     if (snap.exists) { const d = snap.data(); if (d && d.t > (S.t || 0)) { const keep = S.ai; S = Object.assign(structuredClone(DEF), JSON.parse(d.json)); for (const k of ['tracks','ai','voice','exam','custom','tones','best','mn','mean']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {}); S.ai = Object.assign({}, S.ai, { groqKey: keep.groqKey, geminiKey: keep.geminiKey }); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} render(); } }
   } catch (e) {}
 })();
+
+/* ===== Sincronizar celu y compu con tu cuenta de Google (Firebase) ===== */
+let fbUser = null, fbBusy = false, fbAgain = false, fbLast = 0, fbErr = '', fbT = null, fbReady = false;
+const fbCfg = () => (!inClaude() && window.BAMBU_FB && window.BAMBU_FB.apiKey && window.BAMBU_FB.projectId) ? window.BAMBU_FB : null;
+const FS_URL = () => 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(fbCfg().projectId) + '/databases/(default)/documents/users/';
+function adoptState(j) {
+  S = Object.assign(structuredClone(DEF), j);
+  for (const k of ['tracks','ai','voice','exam','custom','tones','best','mn','mean']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
+  S.tracks.zh = Object.assign({}, DEF.tracks.zh, S.tracks.zh); S.tracks.en = Object.assign({}, DEF.tracks.en, S.tracks.en);
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+}
+/* Une dos copias: manda la más reciente y la otra solo agrega lo que le falta */
+function mergeState(a, b) {
+  const out = JSON.parse(JSON.stringify(a)); b = b || {};
+  out.srs = out.srs || {}; out.custom = out.custom || { zh: [], en: [] }; out.log = out.log || {};
+  for (const L of ['zh', 'en']) { const A = out.custom[L] = out.custom[L] || [], B = (b.custom || {})[L] || []; for (let i = A.length; i < B.length; i++) A.push(B[i]); }
+  const blank = k => { const p = k.split('|'); if (p[1] !== 'mia') return false; const r = (out.custom[p[0]] || [])[+p[2]]; return !r || !r[0]; };
+  for (const k in (b.srs || {})) if (!out.srs[k] && !blank(k)) out.srs[k] = b.srs[k];
+  for (const d in (b.log || {})) { const o = out.log[d] = out.log[d] || {}; for (const k in b.log[d]) if (typeof b.log[d][k] === 'number') o[k] = Math.max(o[k] || 0, b.log[d][k]); }
+  for (const f of ['mn', 'notes', 'mean', 'gram', 'tones', 'best']) if (b[f]) { out[f] = out[f] || {}; for (const k in b[f]) if (out[f][k] === undefined || out[f][k] === '') out[f][k] = b[f][k]; }
+  if (b.ai) { out.ai = out.ai || {}; for (const k of ['groqKey', 'geminiKey']) if (!out.ai[k] && b.ai[k]) out.ai[k] = b.ai[k]; }
+  out.t = Math.max(a.t || 0, b.t || 0);
+  return out;
+}
+const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function gz(str, back) {
+  const cs = back ? new DecompressionStream('gzip') : new CompressionStream('gzip');
+  const data = back ? str : new TextEncoder().encode(str);
+  const out = new Response(new Blob([data]).stream().pipeThrough(cs));
+  return back ? await out.text() : new Uint8Array(await out.arrayBuffer());
+}
+async function fbDecode(doc) {
+  const f = (doc && doc.fields) || {};
+  const t = +((f.t && f.t.integerValue) || 0);
+  let json = f.json && f.json.stringValue;
+  if (!json && f.gz && f.gz.bytesValue) json = await gz(unb64(f.gz.bytesValue), true);
+  return json ? Object.assign(JSON.parse(json), { t }) : null;
+}
+async function fbEncode(st) {
+  const json = JSON.stringify(st), fields = { t: { integerValue: String(st.t || Date.now()) }, v: { integerValue: '1' } };
+  if (window.CompressionStream) { try { fields.gz = { bytesValue: b64(await gz(json)) }; return { fields }; } catch (e) {} }
+  fields.json = { stringValue: json }; return { fields };
+}
+function fbSoon() { if (!fbUser) return; clearTimeout(fbT); fbT = setTimeout(() => fbSync(), 2500); }
+async function fbSync() {
+  if (!fbUser || !fbCfg()) return; if (fbBusy) { fbAgain = true; return; } fbBusy = true; fbErr = '';
+  try {
+    const tok = await fbUser.getIdToken(), url = FS_URL() + encodeURIComponent(fbUser.uid), hd = { Authorization: 'Bearer ' + tok };
+    const r = await fetch(url, { headers: hd });
+    let remote = null;
+    if (r.ok) remote = await fbDecode(await r.json());
+    else if (r.status !== 404) throw new Error(r.status === 403 ? 'Firebase no dio permiso: revisa las reglas de Firestore.' : 'Firebase respondió ' + r.status + '.');
+    const local = JSON.parse(JSON.stringify(S));
+    /* La primera vez que este aparato entra a la cuenta, manda lo guardado en la nube (nivel, día, ajustes) y se le suma lo de aquí */
+    const first = local.fbUid !== fbUser.uid;
+    const merged = !remote ? local : (first || (remote.t || 0) > (local.t || 0)) ? mergeState(remote, local) : mergeState(local, remote);
+    merged.fbUid = fbUser.uid;
+    const sig = o => JSON.stringify(Object.assign({}, o, { t: 0 }));
+    if (sig(merged) !== sig(local)) {
+      adoptState(merged); searchIdx = null; zhIdx = null; enIdx = null;
+      const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+      if (!$('#dlg').open && !typing) render();
+    }
+    if (!remote || sig(merged) !== sig(remote)) {
+      const w = await fetch(url, { method: 'PATCH', headers: Object.assign({ 'Content-Type': 'application/json' }, hd), body: JSON.stringify(await fbEncode(Object.assign({}, S, { t: S.t || Date.now() }))) });
+      if (!w.ok) throw new Error(w.status === 403 ? 'Firebase no dio permiso: revisa las reglas de Firestore.' : 'No pude guardar en Firebase (' + w.status + ').');
+    }
+    fbLast = Date.now();
+  } catch (e) { fbErr = e && e.message ? e.message : 'Sin conexión.'; }
+  fbBusy = false; drawSync();
+  if (fbAgain) { fbAgain = false; fbSoon(); }
+}
+async function fbInit() {
+  const c = fbCfg(); if (!c) return;
+  try { await loadScript('fb-app.js'); await loadScript('fb-auth.js'); } catch (e) { fbErr = 'No pude cargar el inicio de sesión.'; return; }
+  if (!firebase.apps.length) firebase.initializeApp(c);
+  try { await firebase.auth().getRedirectResult(); } catch (e) { fbErr = fbMsg(e); }
+  firebase.auth().onAuthStateChanged(u => { fbUser = u; fbReady = true; drawSync(); if (u) fbSync(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fbSync(); });
+  setInterval(() => { if (document.visibilityState === 'visible') fbSync(); }, 90e3);
+}
+function fbMsg(e) {
+  const c = (e && e.code) || '';
+  if (c === 'auth/unauthorized-domain') return 'Falta agregar este dominio en Firebase → Authentication → Settings → Authorized domains.';
+  if (c === 'auth/operation-not-allowed') return 'Activa Google en Firebase → Authentication → Sign-in method.';
+  if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return '';
+  return (e && e.message) || 'No pude iniciar sesión.';
+}
+async function fbLogin() {
+  const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+  try { await firebase.auth().signInWithPopup(p); }
+  catch (e) { if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) { try { await firebase.auth().signInWithRedirect(p); } catch (e2) { fbErr = fbMsg(e2); } } else fbErr = fbMsg(e); }
+  drawSync();
+}
+function drawSync() {
+  const box = $('#syncBox'); if (!box) return;
+  if (inClaude()) { box.innerHTML = '<p class="small mute">Dentro de Claude tu progreso ya se guarda en tu cuenta de Claude.</p>'; return; }
+  if (!fbCfg()) { box.innerHTML = '<p class="small mute">Aún no está activada. Cuando lo esté, entras con Google y tu progreso, tus palabras y tus claves quedan iguales en el celu y la compu.</p>'; return; }
+  const err = fbErr ? `<p class="small" style="color:var(--bad)">${esc(fbErr)}</p>` : '';
+  if (!fbReady) { box.innerHTML = '<p class="small mute">Cargando…</p>' + err; return; }
+  if (!fbUser) { box.innerHTML = `<p class="small mute">Entra con la misma cuenta de Google en el celu y en la compu. Tu progreso, tus palabras y tus claves de IA se guardan solo para tu cuenta.</p><button class="btn pri sm" id="fbIn">Entrar con Google</button>${err}`; $('#fbIn').onclick = fbLogin; return; }
+  const when = fbLast ? new Date(fbLast).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  box.innerHTML = `<p class="small" style="margin:0">Conectado como <b>${esc(fbUser.email || fbUser.displayName || 'tu cuenta')}</b>.</p><p class="small mute" style="margin:2px 0 8px">${fbBusy ? 'Sincronizando…' : when ? 'Última sincronización: ' + when + '.' : ''}</p><div class="row"><button class="btn sm" id="fbNow">Sincronizar ahora</button><button class="btn sm ghost" id="fbOut">Salir</button></div>${err}`;
+  $('#fbNow').onclick = () => { drawSync(); fbSync(); };
+  $('#fbOut').onclick = async () => { await firebase.auth().signOut(); fbLast = 0; drawSync(); };
+}
+fbInit();
 
 
 function exportAnki() {

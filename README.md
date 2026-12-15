@@ -58,3 +58,22 @@ Cada persona usa su propia clave de IA; no pongas una clave tuya en el código.
 - **Mis palabras** muestra todo lo que guardaste, con su frase, para buscar, escuchar, editar o borrar.
 
 Créditos de datos: grabaciones de Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez, github.com/hugolpz/audio-cmn), oraciones de ejemplo HSK 3.0 de hsk-sentences-audio (CC BY-SA 4.0, github.com/no7z/hsk-sentences-audio), NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips), CC-CEDICT (CC BY-SA 4.0, MDBG) y hanzi-writer-data (Make Me a Hanzi, LGPL).
+
+## Sincronizar entre aparatos (opcional, Firebase)
+
+1. Crea un proyecto en Firebase, agrega una app web y copia su configuración en `firebase-config.js` (`window.BAMBU_FB = { apiKey, authDomain, projectId, appId }`).
+2. Authentication → Sign-in method → activa Google. En Settings → Authorized domains agrega el dominio donde publicas Bambú.
+3. Firestore Database → crea la base y publica estas reglas:
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```
+
+Cada usuario guarda su progreso en `users/{uid}`; solo él puede leerlo. Si `BAMBU_FB` es `null`, Bambú funciona sin cuentas.
