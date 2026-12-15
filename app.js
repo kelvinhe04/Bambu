@@ -18,7 +18,7 @@ const DEF = {
   exam: { zh: 'HSK 4', en: 'TOEFL iBT' },
   srs: {}, notes: {}, mn: {}, mean: {}, log: {}, custom: { zh: [], en: [] }, tones: {}, best: {}, theme: 'auto', cele: '',
   ai: { provider: 'groq', ollamaUrl: 'http://localhost:11434', ollamaModel: 'qwen2.5:7b', groqKey: '', groqModel: 'llama-3.3-70b-versatile', geminiKey: '', geminiModel: 'gemini-2.5-flash' },
-  voice: { rate: 0.9 }, t: 0
+  voice: { rate: 0.9, engine: 'auto', zhV: '', enV: '', gVoice: 'Kore', gModel: 'gemini-2.5-flash-preview-tts' }, t: 0
 };
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { S = null; }
@@ -69,6 +69,15 @@ function levelName(lang, lv) { return (LEVELS[lang].find(x => x[0] === lv) || [l
 const MARKS = {'ā':['a',1],'á':['a',2],'ǎ':['a',3],'à':['a',4],'ē':['e',1],'é':['e',2],'ě':['e',3],'è':['e',4],'ī':['i',1],'í':['i',2],'ǐ':['i',3],'ì':['i',4],'ō':['o',1],'ó':['o',2],'ǒ':['o',3],'ò':['o',4],'ū':['u',1],'ú':['u',2],'ǔ':['u',3],'ù':['u',4],'ǖ':['v',1],'ǘ':['v',2],'ǚ':['v',3],'ǜ':['v',4],'ü':['v',0]};
 function sylInfo(s) { let tone = 5, base = ''; for (const ch of s.toLowerCase()) { const m = MARKS[ch]; if (m) { base += m[0]; if (m[1]) tone = m[1]; } else base += ch; } return { base, tone }; }
 function pyHTML(py) { return '<span class="py">' + py.split(/\s+/).filter(Boolean).map(s => '<span class="t' + sylInfo(s).tone + '">' + esc(s) + '</span>').join(' ') + '</span>'; }
+function rubyHTML(h, py, hl) {
+  const syl = String(py || '').split(/\s+/).filter(Boolean), ch = [...String(h || '')];
+  if (!syl.length || ch.filter(isHan).length !== syl.length) return null;
+  let i0 = -1, i1 = -1; if (hl) { const k = findIn(h, hl, 'zh'); if (k >= 0) { i0 = [...h.slice(0, k)].length; i1 = i0 + [...hl].length; } }
+  let k = 0, out = '';
+  ch.forEach((c, i) => { if (i === i0) out += '<mark>'; out += isHan(c) ? `<ruby>${esc(c)}<rt class="t${sylInfo(syl[k]).tone}">${esc(syl[k++])}</rt></ruby>` : esc(c); if (i === i1 - 1) out += '</mark>'; });
+  return '<span class="rb">' + out + '</span>';
+}
+function zhBlock(h, py, hcls, hsty, pcls, psty) { const r = rubyHTML(h, py); return r ? `<div class="${hcls} hz" style="${hsty || ''}">${r}</div>` : `<div class="${hcls} hz" style="${hsty || ''}">${esc(h)}</div><div class="${pcls || ''}" style="${psty || ''}">${pyHTML(py || '')}</div>`; }
 function pyNum(py) { return py.split(/\s+/).filter(Boolean).map(s => { const i = sylInfo(s); return i.base.replace(/[^a-zv]/g, '') + (i.tone === 5 ? '' : i.tone); }).join(''); }
 function normPyInput(s) {
   s = s.toLowerCase().replace(/u:/g, 'v').replace(/ü/g, 'v');
@@ -104,18 +113,145 @@ function preview(id, g) { const c = Object.assign({}, S.srs[id]); if (g === 1) r
 let voices = [];
 function loadVoices() { try { voices = speechSynthesis.getVoices(); } catch (e) {} }
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
-function voiceFor(lang) {
-  const want = lang === 'zh' ? ['zh-CN', 'zh_CN', 'cmn', 'zh'] : ['en-US', 'en_US', 'en-GB', 'en'];
-  for (const w of want) { const v = voices.find(v => v.lang && v.lang.replace('_','-').toLowerCase().startsWith(w.replace('_','-').toLowerCase())); if (v) return v; }
-  return null;
+const NICE_VOICE = /natural|neural|online|premium|enhanced|google|siri|multilingual|xiaoxiao|yunxi|aria|jenny|guy/i;
+function langVoices(lang) {
+  const pre = lang === 'zh' ? ['zh-cn', 'cmn', 'zh-hans', 'zh'] : ['en-us', 'en-gb', 'en'];
+  const lg = v => (v.lang || '').replace('_', '-').toLowerCase();
+  return voices.filter(v => pre.some(p => lg(v).startsWith(p)) && !(lang === 'zh' && /zh-tw|zh-hk|yue|hant/.test(lg(v))));
 }
-function speak(text, lang, slow) {
+function voiceFor(lang) {
+  const ok = langVoices(lang); const pick = S.voice[lang + 'V'];
+  if (pick) { const v = ok.find(v => v.name === pick); if (v) return v; }
+  const lg = v => (v.lang || '').replace('_', '-').toLowerCase();
+  const sc = v => (NICE_VOICE.test(v.name) ? 10 : 0) + (lg(v).startsWith(lang === 'zh' ? 'zh-cn' : 'en-us') ? 3 : 0) + (v.localService ? 0 : 1);
+  return ok.slice().sort((a, b) => sc(b) - sc(a))[0] || null;
+}
+function deviceSpeak(text, lang, slow) {
   if (!('speechSynthesis' in window)) { toast('Este navegador no puede leer en voz alta.'); return; }
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   const v = voiceFor(lang); if (v) u.voice = v; else if (lang === 'zh') toast('No encontré una voz china en tu dispositivo. Instala "Chino (China)" en los ajustes de voz del sistema.', 5000);
   u.lang = lang === 'zh' ? 'zh-CN' : 'en-US'; u.rate = (slow ? 0.6 : 1) * S.voice.rate;
   speechSynthesis.speak(u);
+}
+const ACMN_URL = 'https://raw.githubusercontent.com/hugolpz/audio-cmn/master/64k/hsk/cmn-';
+const REMOTE_AUDIO = () => !/claude|claudeusercontent/.test(location.hostname);
+let curAud = null, spTok = 0;
+function stopAudio() { try { speechSynthesis.cancel(); } catch (e) {} try { if (curAud) curAud.pause(); } catch (e) {} try { if (exAudio) exAudio.pause(); } catch (e) {} }
+function playURL(url, rate) {
+  return new Promise((res, rej) => {
+    const a = new Audio(); curAud = a; a.preload = 'auto';
+    try { a.preservesPitch = true; } catch (e) {}
+    a.onplaying = () => res(a); a.onerror = () => rej(new Error('audio'));
+    a.src = url; a.playbackRate = rate || 1;
+    a.play().catch(rej);
+  });
+}
+async function zhHuman(text) {
+  await loadScript('aud-zh.js');
+  const set = window.ACMN_SET || (window.ACMN_SET = new Set(String(window.ACMN || '').split('|')));
+  const w = text.replace(/[，。！？、；：,.!?;:\s“”"'（）()]/g, '');
+  if (w && set.has(w)) return ACMN_URL + encodeURIComponent(w) + '.mp3';
+  throw new Error('sin grabación');
+}
+const enAud = {};
+async function enHuman(text) {
+  const w = text.trim().toLowerCase();
+  if (!/^[a-z][a-z'-]*$/.test(w)) throw new Error('no es palabra');
+  if (!(w in enAud)) {
+    enAud[w] = null;
+    try {
+      const r = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(w));
+      if (r.ok) { const j = await r.json(); const all = j.flatMap(e => e.phonetics || []).map(p => p.audio).filter(Boolean); enAud[w] = all.find(a => /-us\.mp3$/.test(a)) || all.find(a => /-uk\.mp3$/.test(a)) || all[0] || null; }
+    } catch (e) {}
+  }
+  if (!enAud[w]) throw new Error('sin grabación');
+  return enAud[w];
+}
+function b64ToBytes(b) { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+function pcmToWav(bytes, rate) {
+  const h = new DataView(new ArrayBuffer(44)); const W = (o, s) => { for (let i = 0; i < s.length; i++) h.setUint8(o + i, s.charCodeAt(i)); };
+  W(0, 'RIFF'); h.setUint32(4, 36 + bytes.length, true); W(8, 'WAVE'); W(12, 'fmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+  h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); W(36, 'data'); h.setUint32(40, bytes.length, true);
+  return new Blob([h.buffer, bytes], { type: 'audio/wav' });
+}
+const GEM = 'https://generativelanguage.googleapis.com/v1beta/models/';
+async function geminiTTS(text, lang, slow) {
+  const key = S.ai.geminiKey; if (!key) throw new Error('sin clave');
+  const model = S.voice.gModel || 'gemini-2.5-flash-preview-tts', voice = S.voice.gVoice || 'Kore';
+  const ck = 'https://bambu.tts/' + encodeURIComponent([model, voice, lang, slow ? 1 : 0, text].join('|'));
+  let blob = null;
+  try { const c = await caches.open('bambu-tts-v1'); const r = await c.match(ck); if (r) blob = await r.blob(); } catch (e) {}
+  if (!blob) {
+    const how = lang === 'zh' ? (slow ? 'Read slowly and very clearly, like a Mandarin teacher, in standard Putonghua with precise tones' : 'Read naturally in standard Mandarin Chinese (Putonghua) with clear tones')
+      : (slow ? 'Read slowly and very clearly, like an English teacher, in natural American English' : 'Read naturally in American English');
+    const r = await fetch(GEM + encodeURIComponent(model) + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ parts: [{ text: how + ': ' + text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }) });
+    if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) {} throw new Error('Gemini ' + r.status + (m ? ': ' + m : '')); }
+    const j = await r.json(); const p = (((j.candidates || [])[0] || {}).content || {}).parts || []; const d = p.find(x => x.inlineData);
+    if (!d) throw new Error('Gemini no devolvió audio');
+    const rate = +(((d.inlineData.mimeType || '').match(/rate=(\d+)/) || [])[1]) || 24000;
+    blob = pcmToWav(b64ToBytes(d.inlineData.data), rate);
+    try { const c = await caches.open('bambu-tts-v1'); await c.put(ck, new Response(blob, { headers: { 'Content-Type': 'audio/wav' } })); } catch (e) {}
+  }
+  return URL.createObjectURL(blob);
+}
+let ttsWarned = false;
+async function speak(text, lang, slow) {
+  text = String(text || '').trim(); if (!text) return;
+  stopAudio(); const tok = ++spTok;
+  const eng = S.voice.engine || 'auto', tries = [];
+  if (eng !== 'device' && REMOTE_AUDIO()) {
+    if (eng === 'auto') tries.push(lang === 'zh' ? [() => zhHuman(text), slow ? 0.72 : 1] : [() => enHuman(text), slow ? 0.75 : 1]);
+    if (S.ai.geminiKey) tries.push([() => geminiTTS(text, lang, slow), 1, true]);
+  }
+  for (const [get, rate, gem] of tries) {
+    try { const u = await get(); if (tok !== spTok) return; await playURL(u, rate); return; }
+    catch (e) { if (tok !== spTok) return; if (gem && !ttsWarned) { ttsWarned = true; toast('La voz de Gemini no respondió (' + (e.message || 'error') + '). Uso la voz del dispositivo.', 5000); } }
+  }
+  if (tok === spTok) deviceSpeak(text, lang, slow);
+}
+
+/* ===== Grabación y corrección de pronunciación con IA ===== */
+function aiVoiceReady() { return REMOTE_AUDIO() && !!(S.ai.geminiKey || S.ai.groqKey) && !!(navigator.mediaDevices && window.MediaRecorder); }
+async function recStart() {
+  const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const mr = new MediaRecorder(st); const ch = [];
+  mr.ondataavailable = e => { if (e.data && e.data.size) ch.push(e.data); };
+  mr.start();
+  return { stop: () => new Promise(res => { mr.onstop = () => { st.getTracks().forEach(t => t.stop()); res(new Blob(ch, { type: mr.mimeType || 'audio/webm' })); }; mr.stop(); }) };
+}
+async function toWav16k(blob) {
+  const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC();
+  const buf = await ac.decodeAudioData(await blob.arrayBuffer()); try { ac.close(); } catch (e) {}
+  const sr = 16000, off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * sr)), sr);
+  const s = off.createBufferSource(); s.buffer = buf; s.connect(off.destination); s.start();
+  const f = (await off.startRendering()).getChannelData(0); const pcm = new Int16Array(f.length);
+  let peak = 0; for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); peak = Math.max(peak, Math.abs(v)); pcm[i] = v * 0x7fff; }
+  return { wav: pcmToWav(new Uint8Array(pcm.buffer), sr), secs: buf.duration, peak };
+}
+function blobToB64(b) { return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(b); }); }
+async function pronCheck(wav, target, py, lang) {
+  if (S.ai.geminiKey) {
+    const prompt = lang === 'zh'
+      ? `Eres un profesor de pronunciación de chino mandarín, exigente pero amable, para un estudiante hispanohablante. El estudiante intentó decir: "${target}"${py ? ` (pinyin: ${py})` : ''}. Escucha el audio con atención. Evalúa cada sílaba por separado: inicial, final y TONO (di qué tono escuchaste: 1, 2, 3, 4 o neutro). Responde SOLO con JSON: {"heard":"lo que realmente oíste, en caracteres","heard_py":"pinyin con tonos de lo que oíste","score":0-100,"items":[{"t":"carácter objetivo","want":"pinyin correcto","got":"pinyin que oíste","ok":true|false,"note":"nota breve en español solo si hay error"}],"tips":["máximo 3 consejos cortos en español"]}. Sé honesto: si el audio está en silencio o no se entiende, score 0 y dilo en tips.`
+      : `Eres un profesor de pronunciación de inglés, exigente pero amable, para un estudiante hispanohablante. El estudiante intentó decir: "${target}". Escucha el audio con atención. Evalúa cada palabra: sonidos, acento (stress) y errores típicos de hispanohablantes (vocales, th, v/b, sh, terminaciones -ed/-s). Responde SOLO con JSON: {"heard":"lo que realmente oíste","heard_py":"","score":0-100,"items":[{"t":"palabra","want":"pronunciación esperada en IPA","got":"lo que oíste, en IPA o descrito","ok":true|false,"note":"nota breve en español solo si hay error"}],"tips":["máximo 3 consejos cortos en español"]}. Sé honesto: si el audio está en silencio o no se entiende, score 0 y dilo en tips.`;
+    const r = await fetch(GEM + encodeURIComponent(S.ai.geminiModel || 'gemini-2.5-flash') + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.ai.geminiKey }, body: JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: 'audio/wav', data: await blobToB64(wav) } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) });
+    if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) {} throw new Error('Gemini ' + r.status + (m ? ': ' + m : '')); }
+    const j = await r.json(); const t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
+    const o = JSON.parse(t.replace(/^```(json)?|```$/g, '').trim());
+    return { src: 'gemini', heard: o.heard || '', heardPy: o.heard_py || '', score: Math.max(0, Math.min(100, Math.round(+o.score || 0))), items: Array.isArray(o.items) ? o.items : [], tips: Array.isArray(o.tips) ? o.tips.slice(0, 3) : [] };
+  }
+  const fd = new FormData(); fd.append('file', wav, 'voz.wav'); fd.append('model', 'whisper-large-v3-turbo'); fd.append('language', lang === 'zh' ? 'zh' : 'en'); fd.append('response_format', 'json'); fd.append('temperature', '0');
+  if (lang === 'zh') fd.append('prompt', '以下是普通话的句子，用简体字。');
+  const r = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + S.ai.groqKey }, body: fd });
+  if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch (e) {} throw new Error('Groq ' + r.status + (m ? ': ' + m : '')); }
+  const j = await r.json(); return { src: 'whisper', heard: String(j.text || '').trim() };
+}
+async function zhPyOf(s) {
+  const cs = [...s].filter(isHan); if (!cs.length) return ''; await loadDict(cs.join(''));
+  const idx = bundledZh(); const out = []; let i = 0;
+  while (i < cs.length) { let hit = null; for (let n = Math.min(4, cs.length - i); n > 1; n--) { const w = cs.slice(i, i + n).join(''); const b = idx.get(w); if (b && b.py) { hit = [b.py, n]; break; } } if (hit) { out.push(hit[0]); i += hit[1]; } else { const b = bestReading(cs[i]); out.push(b ? b[0].split(' ')[0] : '?'); i++; } }
+  return out.join(' ');
 }
 
 /* ===== Micrófono ===== */
@@ -368,7 +504,7 @@ function rHoy() {
     </div>
     ${first ? `<div class="paper" id="heroWord" title="Toca para escuchar">
       <div class="lbl">Palabra del día</div>
-      ${L === 'zh' ? `<div class="tzg">${tzgSVG}<div class="hz">${esc(first.h.length > 2 ? first.h.slice(0, 2) : first.h)}</div></div>${first.h.length > 2 ? `<div class="hz" style="font-size:28px">${esc(first.h)}</div>` : ''}<div class="py">${pyHTML(first.py)}</div>` : `<div class="en">${esc(first.h)}</div>`}
+      ${L === 'zh' ? `${zhBlock(first.h, first.py, 'herohz', '', 'py')}` : `<div class="en">${esc(first.h)}</div>`}
       <div class="m">${esc(first.m)}</div>
       <div class="xs" style="margin-top:8px;color:#9a928a">${ic('vol', 'width:14px;height:14px;vertical-align:-2px')} toca para escuchar</div>
     </div>` : '<div></div>'}
@@ -422,10 +558,10 @@ function rAprender() {
   <div class="head"><div class="sp"><div class="eyebrow">${esc(levelName(L, t.level))}</div><h1>Aprender · Día ${learnDay}</h1></div>
     <div class="row"><button class="btn sm" data-act="add">${ic('plus')}Agregar</button><button class="icon" id="dPrev" aria-label="Día anterior">${ic('left')}</button><button class="icon" id="dNext" aria-label="Día siguiente">${ic('right')}</button></div></div>
   <div class="sess"><span class="small mute">${got} de ${dw.length} en repaso</span><div class="meter jade"><i style="width:${dw.length ? 100 * got / dw.length : 0}%"></i></div></div>
-  <div class="words" id="wl">${dw.map((x, i) => `<button class="w ${card(x.id) ? 'done' : ''} ${i === selW ? 'sel' : ''}" data-i="${i}">${L === 'zh' ? `<div class="h hz">${esc(x.h)}</div><div class="small">${pyHTML(x.py)}</div>` : `<div class="en">${esc(x.h)}</div>`}<div class="m">${esc(x.m)}</div></button>`).join('') || '<p class="mute">Esta lista está vacía. Elige otra en Ajustes.</p>'}</div>
+  <div class="words" id="wl">${dw.map((x, i) => `<button class="w ${card(x.id) ? 'done' : ''} ${i === selW ? 'sel' : ''}" data-i="${i}">${L === 'zh' ? `${zhBlock(x.h, x.py, 'h', '', 'small')}` : `<div class="en">${esc(x.h)}</div>`}<div class="m">${esc(x.m)}</div></button>`).join('') || '<p class="mute">Esta lista está vacía. Elige otra en Ajustes.</p>'}</div>
   ${w ? `<div class="detail">
     <div class="card">
-      ${L === 'zh' ? `<div class="bigh hz">${esc(w.h)}</div><div class="bigpy">${pyHTML(w.py)}</div><div class="mini" id="minis">${[...w.h].filter(isHan).map(c => `<div data-c="${esc(c)}" title="Ver trazos"></div>`).join('')}</div><p class="xs mute" style="text-align:center">Toca un carácter para ver el orden de trazos.</p>`
+      ${L === 'zh' ? `${zhBlock(w.h, w.py, 'bigh', '', 'bigpy')}<div class="mini" id="minis">${[...w.h].filter(isHan).map(c => `<div data-c="${esc(c)}" title="Ver trazos"></div>`).join('')}</div><p class="xs mute" style="text-align:center">Toca un carácter para ver el orden de trazos.</p>`
         : `<div class="bigen" style="margin:24px 0 8px">${esc(w.h)}</div>`}
       <div class="row" style="justify-content:center;margin-top:10px"><button class="btn" id="sp1">${ic('vol')}Escuchar</button><button class="btn" id="sp2">${ic('slow')}Lento</button></div>
       ${w.s ? `<div class="ctx ${L === 'zh' ? 'hz' : ''}" style="margin-top:12px">${hlSent(w.s, w.h, L)}</div>${w.st ? `<p class="small mute" style="text-align:center;margin:4px 0 0">${esc(w.st)}</p>` : ''}` : ''}
@@ -528,7 +664,7 @@ function rRepasar() {
   if (!shown && mode === 'producir') inp = tin('English', 420);
   if (!shown && mode === 'oir' && L === 'en') inp = tin('Type it', 420);
   if (!shown && (mode === 'oir' || mode === 'frase') && L === 'zh') { const pool = zhPool(w).filter(x => x.h !== w.h && x.h.length === w.h.length); const opts = [w]; while (opts.length < 4 && pool.length) opts.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); opts.sort(() => Math.random() - .5); inp = `<div class="opts" id="qopts">${opts.map(o => `<button class="hz" data-h="${esc(o.h)}">${esc(o.h)}</button>`).join('')}</div>`; }
-  const ans = `<div class="answer">${L === 'zh' ? `<div class="hz" style="font-size:52px;line-height:1.1">${esc(w.h)}</div><div style="font-size:24px">${pyHTML(w.py)}</div>` : `<div style="font-size:32px;font-weight:800">${esc(w.h)}</div>`}<p style="max-width:640px;margin:8px auto;font-size:17px">${esc(w.m)}</p>${S.mn[w.id] ? `<p class="small" style="max-width:640px;margin:0 auto 6px">${ic('bulb', 'width:14px;height:14px;vertical-align:-2px')} ${esc(S.mn[w.id])}</p>` : ''}${S.notes[w.id] ? `<p class="small mute" style="max-width:640px;margin:0 auto">Tu oración: ${esc(S.notes[w.id])}</p>` : ''}${w.s ? `<div class="ctx ${L === 'zh' ? 'hz' : ''}" style="margin:10px auto 0">${hlSent(w.s, w.h, L)}</div>${w.st ? `<p class="small mute" style="max-width:640px;margin:4px auto 0">${esc(w.st)}</p>` : ''}` : ''}<div class="row" style="justify-content:center;margin-top:8px"><button class="btn sm" id="qsp">${ic('vol')}Escuchar</button>${w.s ? `<button class="btn sm" id="qss">${ic('vol')}Frase</button>` : ''}</div>${L === 'zh' && !w.s ? '<div id="qex" style="max-width:640px;margin:10px auto 0;text-align:left"></div>' : ''}</div>`;
+  const ans = `<div class="answer">${L === 'zh' ? `${zhBlock(w.h, w.py, '', 'font-size:52px;line-height:1.1', '', 'font-size:24px')}` : `<div style="font-size:32px;font-weight:800">${esc(w.h)}</div>`}<p style="max-width:640px;margin:8px auto;font-size:17px">${esc(w.m)}</p>${S.mn[w.id] ? `<p class="small" style="max-width:640px;margin:0 auto 6px">${ic('bulb', 'width:14px;height:14px;vertical-align:-2px')} ${esc(S.mn[w.id])}</p>` : ''}${S.notes[w.id] ? `<p class="small mute" style="max-width:640px;margin:0 auto">Tu oración: ${esc(S.notes[w.id])}</p>` : ''}${w.s ? `<div class="ctx ${L === 'zh' ? 'hz' : ''}" style="margin:10px auto 0">${hlSent(w.s, w.h, L)}</div>${w.st ? `<p class="small mute" style="max-width:640px;margin:4px auto 0">${esc(w.st)}</p>` : ''}` : ''}<div class="row" style="justify-content:center;margin-top:8px"><button class="btn sm" id="qsp">${ic('vol')}Escuchar</button>${w.s ? `<button class="btn sm" id="qss">${ic('vol')}Frase</button>` : ''}</div>${L === 'zh' && !w.s ? '<div id="qex" style="max-width:640px;margin:10px auto 0;text-align:left"></div>' : ''}</div>`;
   const total = rv.done + ids.length;
   el.innerHTML = `<div class="head"><h1 class="sp">Repasar</h1>${undoBtn}</div>
   <div class="sess"><span class="small mute">${rv.done} de ${total}</span><div class="meter"><i style="width:${total ? 100 * rv.done / total : 0}%"></i></div><span class="tag">${ids.length} pendientes</span></div>
@@ -688,8 +824,7 @@ function pHablar() {
   <div class="chips" id="prc">${dw.map((x, i) => `<button class="chip ${L === 'zh' ? 'hz' : ''}" style="${L === 'en' ? 'font-size:15px' : ''}" aria-pressed="${!prFree && i === prW}" data-i="${i}">${esc(x.h)}</button>`).join('')}</div>
   <div class="grid2">
     <div class="card flash">
-      <div class="${L === 'zh' ? 'bigh hz' : 'bigen'}" style="${target.length > 6 ? 'font-size:clamp(28px,5.5vw,48px)' : ''}">${esc(target)}</div>
-      ${!prFree && w && L === 'zh' ? `<div class="bigpy">${pyHTML(w.py)}</div>` : ''}
+      ${!prFree && w && L === 'zh' ? zhBlock(w.h, w.py, 'bigh', target.length > 6 ? 'font-size:clamp(28px,5.5vw,48px)' : '', 'bigpy') : `<div class="${L === 'zh' ? 'bigh hz' : 'bigen'}" style="${target.length > 6 ? 'font-size:clamp(28px,5.5vw,48px)' : ''}">${esc(target)}</div>`}
       <div class="row" style="justify-content:center"><button class="btn" id="pp1">${ic('vol')}Normal</button><button class="btn" id="pp2">${ic('slow')}Lento</button></div>
       <button class="mic" id="pmic" aria-label="Grabar">${ic('mic')}</button>
       <div class="small mute" id="pstate">Toca el micrófono y di la ${prFree ? 'frase' : 'palabra'}.</div>
@@ -708,14 +843,47 @@ function pHablar() {
   $('#puse').onclick = () => { prFree = $('#pfree').value.trim(); pHablar(); };
   const pc = $('#pclr'); if (pc) pc.onclick = () => { prFree = ''; pHablar(); };
   $('#pgen').onclick = async e => { const t = await aiInto($('#pai'), [{ role: 'user', content: L === 'zh' ? `Escribe UNA oración corta y natural en chino (nivel ${levelName('zh', S.tracks.zh.level)}) que use 2 o 3 de estas palabras: ${dw.map(x => x.h).join('、')}. Responde solo en 3 líneas: la oración en caracteres, el pinyin, y la traducción al español.` : `Write ONE short natural English sentence using 2 or 3 of these: ${dw.map(x => x.h).join(', ')}. Reply in 2 lines only: the sentence, then the Spanish translation.` }], e.currentTarget); if (t) { prFree = t.split('\n').map(s => s.trim()).filter(Boolean)[0].replace(/^[\d.)\-*\s]+/, '').replace(/\*/g, ''); const keep = $('#pai').innerHTML; pHablar(); $('#pai').innerHTML = keep; } };
-  $('#pmic').onclick = () => {
+  let myRec = null;
+  const showPron = r => {
+    const col = s => s >= 80 ? 'var(--jade)' : s >= 50 ? 'var(--warn)' : 'var(--red)';
+    const mine = `<div class="row" style="gap:6px;margin-top:10px"><button class="btn sm" id="pmine">${ic('vol')}Mi grabación</button><button class="btn sm" id="pgood">${ic('vol')}Cómo debe sonar</button></div>`;
+    if (r.src === 'gemini') {
+      $('#pres').innerHTML = `<div class="score" style="color:${col(r.score)}">${r.score}%</div>
+        <div class="pitems">${r.items.map(it => `<div class="pitem ${it.ok ? 'ok' : 'bad'}"><b class="${L === 'zh' ? 'hz' : ''}">${esc(it.t || '')}</b><span>${esc(it.want || '')}</span>${it.ok ? '' : `<span class="got">oí ${esc(it.got || '?')}</span>`}</div>`).join('')}</div>
+        ${r.items.filter(it => !it.ok && it.note).map(it => `<p class="small" style="margin:4px 0"><b class="${L === 'zh' ? 'hz' : ''}">${esc(it.t)}</b>: ${esc(it.note)}</p>`).join('')}
+        <p class="small" style="color:var(--ink);margin-top:8px">Oí: <b class="${L === 'zh' ? 'hz' : ''}">${esc(r.heard)}</b> ${r.heardPy ? `<span class="mute">(${esc(r.heardPy)})</span>` : ''}</p>
+        ${r.tips.length ? `<ul class="small tips">${r.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${mine}<p class="xs mute" style="margin-top:6px">Corrección con Gemini.</p>`;
+    } else {
+      const c = compare(target, r.heard, L);
+      $('#pres').innerHTML = `<div class="score" style="color:${col(c.score)}">${c.score}%</div><div class="cmp ${L === 'zh' ? 'hz' : ''}" style="margin:8px 0">${c.parts.map(([ch, k]) => `<span class="${k ? 'ok' : 'bad'}" style="${L === 'en' ? 'font-size:22px' : ''}">${esc(ch)}</span>`).join(L === 'en' ? ' ' : '')}</div><p class="small" style="color:var(--ink)">Se entendió: <b class="${L === 'zh' ? 'hz' : ''}">${esc(r.heard)}</b> <span class="mute" id="phpy"></span></p><p class="small mute">${c.score >= 80 ? '¡Muy bien! Repite dos veces más para fijarlo.' : 'Lo marcado en rojo no se reconoció. Escucha en lento y repite imitando el ritmo y el tono.'}</p>${L === 'zh' ? '<p class="xs mute">Groq (Whisper) reconoce las palabras pero no juzga bien cada tono. Con una clave de Gemini te corrijo sílaba por sílaba.</p>' : ''}${mine}`;
+      if (L === 'zh') zhPyOf(r.heard).then(p => { const el = $('#phpy'); if (el && p) el.textContent = '(' + p + ')'; });
+    }
+    const pm = $('#pmine'); if (pm && !myRec) pm.remove(); else if (pm) pm.onclick = () => { stopAudio(); playURL(URL.createObjectURL(myRec), 1).catch(() => {}); };
+    const pg2 = $('#pgood'); if (pg2) pg2.onclick = () => speak(target, L, true);
+  };
+  $('#pmic').onclick = async () => {
     const btn = $('#pmic');
     if (recState) { recState.stop(); return; }
+    if (aiVoiceReady()) {
+      stopAudio();
+      let rec; try { rec = await recStart(); } catch (e) { toast('No pude usar el micrófono. Revisa el permiso del navegador.'); return; }
+      btn.classList.add('on'); $('#pstate').textContent = 'Grabando… toca otra vez para terminar.';
+      recState = { stop: async () => {
+        recState = null; btn.classList.remove('on'); $('#pstate').textContent = 'Revisando tu pronunciación…';
+        $('#pres').innerHTML = '<p class="small mute">Escuchando tu grabación…</p>';
+        try {
+          const { wav, secs, peak } = await toWav16k(await rec.stop()); myRec = wav;
+          if (secs < 0.3 || peak < 0.02) { $('#pres').innerHTML = '<p class="small mute">No se escuchó nada. Habla más cerca del micrófono.</p>'; $('#pstate').textContent = 'Toca el micrófono para intentar otra vez.'; return; }
+          const r = await pronCheck(wav, target, !prFree && w && L === 'zh' ? w.py : '', L); logAdd('p'); showPron(r);
+        } catch (e) { $('#pres').innerHTML = `<p class="small" style="color:var(--red)">No pude revisar la grabación: ${esc(e.message || 'error')}</p>`; }
+        $('#pstate').textContent = 'Toca el micrófono para intentar otra vez.';
+      } };
+      return;
+    }
     const ok = micStart(L, t => { $('#pstate').textContent = 'Oí: ' + t; }, said => {
       btn.classList.remove('on');
       if (!said) { $('#pstate').textContent = 'No escuché nada. Intenta de nuevo, más cerca del micrófono.'; return; }
-      const r = compare(target, said, L); logAdd('p');
-      $('#pres').innerHTML = `<div class="score" style="color:${r.score >= 80 ? 'var(--jade)' : r.score >= 50 ? 'var(--warn)' : 'var(--red)'}">${r.score}%</div><div class="cmp ${L === 'zh' ? 'hz' : ''}" style="margin:8px 0">${r.parts.map(([c, k]) => `<span class="${k ? 'ok' : 'bad'}" style="${L === 'en' ? 'font-size:22px' : ''}">${esc(c)}</span>`).join(L === 'en' ? ' ' : '')}</div><p class="small" style="color:var(--ink)">Se entendió: <b class="${L === 'zh' ? 'hz' : ''}">${esc(said)}</b></p><p class="small mute">${r.score >= 80 ? '¡Muy bien! Repite dos veces más para fijarlo.' : 'Lo marcado en rojo no se reconoció. Escucha en lento y repite imitando el ritmo y el tono.'}</p>`;
+      logAdd('p'); showPron({ src: 'browser', heard: said });
       $('#pstate').textContent = 'Toca el micrófono para intentar otra vez.';
     });
     if (ok) { btn.classList.add('on'); $('#pstate').textContent = 'Escuchando… toca otra vez para terminar.'; }
@@ -939,7 +1107,7 @@ function openSearch() {
     const qp = q.replace(/[\s']/g, '').replace(/ü/g, 'v').replace(/\d/g, '');
     const res = []; for (const x of searchIdx) { let sc = 0; if (x.h === q) sc = 3; else if (x.h.includes(q)) sc = 2; else if (qp.length >= 2 && /^[a-zv]+$/.test(qp) && x.pb && x.pb.startsWith(qp)) sc = 2; else if (q.length >= 2 && x.m.includes(q)) sc = 1; if (sc) res.push([sc, x.w]); if (res.length > 400) break; }
     res.sort((a, b) => b[0] - a[0] || a[1].h.length - b[1].h.length);
-    $('#sres').innerHTML = res.slice(0, 40).map(([, w]) => `<div class="res"><div class="${w.lang === 'zh' ? 'hz' : ''}" style="${w.lang === 'en' ? 'font-weight:800;font-size:17px' : ''}">${esc(w.h)}</div><div class="info">${w.lang === 'zh' ? `<div>${pyHTML(w.py)}</div>` : ''}<div class="small mute">${esc(w.m)}</div><span class="tag" style="margin-top:4px">${esc(levelName(w.lang, w.level))}</span></div><button class="icon" data-say="${esc(w.id)}" aria-label="Escuchar">${ic('vol')}</button>${card(w.id) ? `<span class="tag jade">${ic('check', 'width:14px;height:14px')}</span>` : `<button class="btn sm" data-add="${esc(w.id)}">${ic('plus')}Repaso</button>`}</div>`).join('') || '<p class="small mute">Sin resultados.</p>';
+    $('#sres').innerHTML = res.slice(0, 40).map(([, w]) => `<div class="res">${w.lang === 'zh' && rubyHTML(w.h, w.py) ? `<div class="hz">${rubyHTML(w.h, w.py)}</div><div class="info">` : `<div class="${w.lang === 'zh' ? 'hz' : ''}" style="${w.lang === 'en' ? 'font-weight:800;font-size:17px' : ''}">${esc(w.h)}</div><div class="info">${w.lang === 'zh' ? `<div>${pyHTML(w.py)}</div>` : ''}`}<div class="small mute">${esc(w.m)}</div><span class="tag" style="margin-top:4px">${esc(levelName(w.lang, w.level))}</span></div><button class="icon" data-say="${esc(w.id)}" aria-label="Escuchar">${ic('vol')}</button>${card(w.id) ? `<span class="tag jade">${ic('check', 'width:14px;height:14px')}</span>` : `<button class="btn sm" data-add="${esc(w.id)}">${ic('plus')}Repaso</button>`}</div>`).join('') || '<p class="small mute">Sin resultados.</p>';
   };
   $('#sq').oninput = run;
   $('#sres').onclick = e => { const s = e.target.closest('[data-say]'); if (s) { const w = wordById(s.dataset.say); if (w) speak(w.h, w.lang); } const a = e.target.closest('[data-add]'); if (a) { addCard(a.dataset.add); toast('Agregada a tu repaso.'); run(); renderNav(); } };
@@ -1150,7 +1318,7 @@ function rMias() {
       <label>Traducción de la frase</label><input type="text" data-e="st" value="${esc(w.st || '')}">
       <div class="row" style="margin-top:10px"><button class="btn pri sm" data-mi="ok">Guardar</button><button class="btn sm" data-mi="cancel">Cancelar</button><span class="sp"></span><button class="btn sm ghost" data-mi="del" style="color:var(--red)">Borrar</button></div>
     </div>` : `<div class="card mine" data-id="${w.id}">
-      <div class="row"><div class="sp"><span class="${L === 'zh' ? 'hz' : ''}" style="font-size:${L === 'zh' ? 28 : 20}px;font-weight:700">${esc(w.h)}</span> ${L === 'zh' ? pyHTML(w.py) : ''}<div>${w.m ? esc(w.m) : '<span class="mute">Sin significado todavía</span>'}</div></div><span class="tag">${due(w.id)}</span></div>
+      <div class="row"><div class="sp">${L === 'zh' && rubyHTML(w.h, w.py) ? `<span class="hz" style="font-size:28px;font-weight:700">${rubyHTML(w.h, w.py)}</span>` : `<span class="${L === 'zh' ? 'hz' : ''}" style="font-size:${L === 'zh' ? 28 : 20}px;font-weight:700">${esc(w.h)}</span> ${L === 'zh' ? pyHTML(w.py) : ''}`}<div>${w.m ? esc(w.m) : '<span class="mute">Sin significado todavía</span>'}</div></div><span class="tag">${due(w.id)}</span></div>
       ${w.s ? `<div class="ctx ${L === 'zh' ? 'hz' : ''}" style="margin-top:8px">${hlSent(w.s, w.h, L)}</div>${w.st ? `<div class="small mute">${esc(w.st)}</div>` : ''}` : ''}
       <div class="row" style="margin-top:8px"><button class="btn sm" data-mi="say">${ic('vol')}Palabra</button>${w.s ? `<button class="btn sm" data-mi="sent">${ic('vol')}Frase</button>` : ''}<span class="sp"></span><button class="btn sm ghost" data-mi="edit">${ic('pen')}Editar</button></div>
     </div>`).join('') || (rows.length ? '<p class="mute">Nada coincide con tu búsqueda.</p>' : `<div class="card empty"><div class="hz">句</div><h2 style="margin-top:12px">Guarda palabras desde frases reales</h2><p class="mute">Cuando leas o escuches algo que no entiendes, pega la frase aquí, toca la palabra que no sabes y Bambú la guarda con su frase para repasarla en contexto.</p><button class="btn pri" data-act="add">${ic('plus')}Agregar la primera</button></div>`)}</div>`;
@@ -1176,7 +1344,7 @@ async function exFor(h) {
 }
 let exAudio = null;
 function playEx(a, text, slow) {
-  try { if (exAudio) exAudio.pause(); } catch (e) {}
+  stopAudio(); spTok++;
   if (!a || /claude|claudeusercontent/.test(location.hostname)) return speak(text, 'zh', slow);
   exAudio = new Audio(EX_AUDIO + a + (slow ? '_slow' : '') + '.mp3');
   exAudio.onerror = () => speak(text, 'zh', slow);
@@ -1188,7 +1356,7 @@ async function exInto(el, w, n) {
   try { xs = (await exFor(w.h)).slice(0, n); } catch (e) {}
   if (!el.isConnected) return;
   if (!xs.length) { el.innerHTML = n > 1 ? `<p class="small mute" style="margin:4px 0">Aún no hay ejemplos para esta palabra.${aiReady() ? ' Usa “Explicación completa” para que la IA te dé dos.' : ''}</p>` : ''; return; }
-  el.innerHTML = xs.map((x, i) => `<div class="exs"><div class="ctx hz" style="margin:6px 0 2px">${hlSent(x.zh, w.h, 'zh')}</div><div class="small">${esc(x.py)}</div><div class="small mute">${esc(x.en)}</div>${x.gp ? `<div class="xs" style="margin-top:4px"><span class="tag">Gramática</span> ${esc(x.gp)}</div>` : ''}<div class="row" style="margin-top:6px;gap:6px"><button class="btn sm" data-exp="${i}">${ic('vol')}Oír</button><button class="btn sm" data-exs="${i}">${ic('slow')}Lento</button><span class="xs mute">HSK ${x.lv > 6 ? '7-9' : x.lv}</span></div>${x.toks && x.toks.length ? `<details style="margin-top:6px"><summary class="xs">Palabra por palabra</summary><div class="xs" style="margin-top:4px;line-height:1.7">${x.toks.map(t => `<span style="white-space:nowrap;margin-right:10px"><b class="hz">${esc(t[0])}</b> ${esc(t[1])} · ${esc(t[2])}</span>`).join(' ')}</div></details>` : ''}</div>`).join('');
+  el.innerHTML = xs.map((x, i) => `<div class="exs">${rubyHTML(x.zh, x.py, w.h) ? `<div class="ctx hz rbs" style="margin:6px 0 2px">${rubyHTML(x.zh, x.py, w.h)}</div>` : `<div class="ctx hz" style="margin:6px 0 2px">${hlSent(x.zh, w.h, 'zh')}</div><div class="small">${pyHTML(x.py)}</div>`}<div class="small mute">${esc(x.en)}</div>${x.gp ? `<div class="xs" style="margin-top:4px"><span class="tag">Gramática</span> ${esc(x.gp)}</div>` : ''}<div class="row" style="margin-top:6px;gap:6px"><button class="btn sm" data-exp="${i}">${ic('vol')}Oír</button><button class="btn sm" data-exs="${i}">${ic('slow')}Lento</button><span class="xs mute">HSK ${x.lv > 6 ? '7-9' : x.lv}</span></div>${x.toks && x.toks.length ? `<details style="margin-top:6px"><summary class="xs">Palabra por palabra</summary><div class="xs" style="margin-top:4px;line-height:1.7">${x.toks.map(t => `<span style="white-space:nowrap;margin-right:10px"><b class="hz">${rubyHTML(t[0], t[1]) || esc(t[0]) + ' ' + esc(t[1])}</b> · ${esc(t[2])}</span>`).join(' ')}</div></details>` : ''}</div>`).join('');
   el.onclick = e => { const b = e.target.closest('[data-exp],[data-exs]'); if (!b) return; const x = xs[+(b.dataset.exp ?? b.dataset.exs)]; playEx(x.a, x.zh, b.dataset.exs !== undefined); };
 }
 function aiReady() { try { return !!((S.ai.provider === 'groq' && S.ai.groqKey) || (S.ai.provider === 'gemini' && S.ai.geminiKey) || S.ai.provider === 'ollama'); } catch (e) { return false; } }
@@ -1229,6 +1397,12 @@ function openSettings(focus) {
   <p class="small mute">Tu clave se guarda solo en este navegador y se envía solo al proveedor que elijas.</p>
   <h3 style="margin-top:16px">Apariencia y voz</h3>
   <label for="sth">Tema</label><select id="sth"><option value="auto" ${S.theme === 'auto' ? 'selected' : ''}>Automático (según tu sistema)</option><option value="light" ${S.theme === 'light' ? 'selected' : ''}>Claro</option><option value="dark" ${S.theme === 'dark' ? 'selected' : ''}>Oscuro</option></select>
+  <h3 style="margin-top:16px" id="svz">Voz natural y corrección</h3>
+  <label for="sveng">Voz para palabras y frases</label><select id="sveng"><option value="auto" ${(S.voice.engine || 'auto') === 'auto' ? 'selected' : ''}>Natural: grabaciones de nativos, y Gemini si pones tu clave</option><option value="gemini" ${S.voice.engine === 'gemini' ? 'selected' : ''}>Siempre Gemini (necesita clave)</option><option value="device" ${S.voice.engine === 'device' ? 'selected' : ''}>Solo la voz del dispositivo</option></select>
+  <div class="grid2"><div><label for="svzh">Voz del dispositivo, chino</label><select id="svzh"><option value="">La mejor disponible</option>${langVoices('zh').map(v => `<option ${v.name === S.voice.zhV ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div><div><label for="sven">Voz del dispositivo, inglés</label><select id="sven"><option value="">La mejor disponible</option>${langVoices('en').map(v => `<option ${v.name === S.voice.enV ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div></div>
+  <div class="grid2"><div><label for="sgk">Clave de Gemini (voz y corrección)</label><input type="password" id="sgk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"></div><div><label for="sgv">Voz de Gemini</label><select id="sgv">${['Kore','Puck','Aoede','Charon','Leda','Zephyr','Fenrir','Orus'].map(v => `<option ${v === (S.voice.gVoice || 'Kore') ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
+  <div class="row" style="margin-top:8px"><button class="btn sm" id="svtz">${ic('vol')}Probar chino</button><button class="btn sm" id="svte">${ic('vol')}Probar inglés</button></div>
+  <p class="small mute">Sin clave: las palabras chinas suenan con grabaciones de hablantes nativos (unas 8.500), las inglesas con grabaciones del diccionario, y el resto con la mejor voz de tu dispositivo. Con la clave gratis de Gemini (aistudio.google.com) las frases suenan con voz de IA natural y Pronunciar te corrige cada sílaba y tono. Con la de Groq, Pronunciar transcribe lo que dijiste.</p>
   <label for="srate">Velocidad de lectura: <span id="sratev">${S.voice.rate}</span></label><input type="range" id="srate" min="0.6" max="1.2" step="0.05" value="${S.voice.rate}" style="width:100%">
   <h3 style="margin-top:16px">Mis palabras</h3>
   <p class="small mute">Agrega palabras desde la frase donde las encontraste. Si eliges “Mi lista” como nivel, también te llegan como palabras nuevas del día.</p>
@@ -1242,6 +1416,10 @@ function openSettings(focus) {
     : `<label for="sk">Dirección de Ollama</label><input type="text" id="sk" value="${esc(a.ollamaUrl)}"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.ollamaModel)}"><p class="small mute">Instala Ollama, ejecuta <span class="kbd">ollama pull qwen2.5:7b</span> y permite el navegador con <span class="kbd">OLLAMA_ORIGINS=*</span> (ver README). Solo funciona en tu propia computadora.</p>`; };
   pf(); $('#sap').onchange = pf;
   $('#srate').oninput = ev => $('#sratev').textContent = ev.target.value;
+  const gk0 = a.geminiKey;
+  const collectV = () => { S.voice.engine = $('#sveng').value; S.voice.zhV = $('#svzh').value; S.voice.enV = $('#sven').value; S.voice.gVoice = $('#sgv').value; const g = $('#sgk').value.trim(); if (g !== gk0) a.geminiKey = g; ttsWarned = false; };
+  $('#svtz').onclick = () => { collectV(); speak('你好，我们一起学中文吧。', 'zh'); };
+  $('#svte').onclick = () => { collectV(); speak('Nice to meet you. Let\'s practice together.', 'en'); };
   const collect = () => {
     const p = $('#sap').value; a.provider = p;
     if (p === 'groq') { a.groqKey = $('#sk').value.trim(); a.groqModel = $('#sm').value.trim() || DEF.ai.groqModel; }
@@ -1255,7 +1433,7 @@ function openSettings(focus) {
   const close = () => { $('#dlg').close(); };
   $('#sx').onclick = close;
   $('#ssave').onclick = () => {
-    collect();
+    collect(); collectV();
     let zp = +$('#szp').value; const ep = +$('#sep').value;
     { const nl = $('#szl').value; if (nl !== z.level && zp === z.per) { if (z.level === '1-3' && zp > 20) zp = 15; else if (nl === '1-3' && zp <= 20) zp = 70; } }
     const reDay = (t, np) => { if (np !== t.per) { const first = (t.day - 1) * t.per; t.day = Math.floor(first / np) + 1; t.per = np; } };

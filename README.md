@@ -48,6 +48,8 @@ Cada persona usa su propia clave de IA; no pongas una clave tuya en el código.
 - Vocabulario académico de inglés: New Academic Word List (NAWL 1.2) de Browne, Culligan y Phillips, licencia CC BY-SA 4.0 (newgeneralservicelist.com). Significados en español añadidos para Bambú, bajo la misma licencia.
 - Listas de inglés B2 alto y C1: apuntes propios.
 - Ejemplos en chino: 9.931 oraciones graduadas HSK 3.0 con pinyin, traducción al inglés, gramática y audio (hsk-sentences-audio, CC BY-SA 4.0). El audio se reproduce desde su repositorio; sin conexión usa la voz del dispositivo.
+- Voz natural: palabras chinas con grabaciones de hablantes nativos (Audio-CMN, CC BY-SA 4.0), palabras inglesas con el audio de Free Dictionary API, y con tu clave gratis de Gemini, frases con voz de IA (gemini-2.5-flash-preview-tts). Si nada de eso responde, usa la mejor voz del dispositivo.
+- Corrección de pronunciación: con clave de Gemini, la IA escucha tu grabación y revisa cada sílaba y tono; con clave de Groq, Whisper transcribe lo que dijiste; sin clave, usa el reconocimiento del navegador.
 
 ## Agregar palabras desde una frase
 - Botón **Agregar palabra** (barra lateral, botón rojo + arriba en el móvil, Hoy, Aprender y Mis palabras).
@@ -55,4 +57,4 @@ Cada persona usa su propia clave de IA; no pongas una clave tuya en el código.
 - Cada palabra queda en Repasar con su frase: la ves resaltada, y en algunos repasos la frase aparece con un hueco para completar.
 - **Mis palabras** muestra todo lo que guardaste, con su frase, para buscar, escuchar, editar o borrar.
 
-Créditos de datos: oraciones de ejemplo HSK 3.0 de hsk-sentences-audio (CC BY-SA 4.0, github.com/no7z/hsk-sentences-audio), NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips), CC-CEDICT (CC BY-SA 4.0, MDBG) y hanzi-writer-data (Make Me a Hanzi, LGPL).
+Créditos de datos: grabaciones de Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez, github.com/hugolpz/audio-cmn), oraciones de ejemplo HSK 3.0 de hsk-sentences-audio (CC BY-SA 4.0, github.com/no7z/hsk-sentences-audio), NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips), CC-CEDICT (CC BY-SA 4.0, MDBG) y hanzi-writer-data (Make Me a Hanzi, LGPL).
