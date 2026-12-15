@@ -562,7 +562,7 @@ function rHoy() {
         ${L === 'zh' && t.level === '1-3' && learned >= dw.length && dw.length && t.day >= maxDay(L) ? `<button class="btn pri" id="toHsk4" style="margin-top:6px">${ic('check')}Terminé el repaso: pasar a HSK 4</button>` : ''}
         ${learned >= dw.length && dw.length && t.day < maxDay(L) ? `<button class="btn pri" id="nextDay" style="margin-top:6px">${ic('check')}Terminé: pasar al Día ${t.day + 1}</button>` : ''}
       </div>
-      <div class="card addcard"><div class="row"><span class="gi">${ic('plus')}</span><div class="sp"><b>¿Encontraste una palabra que no sabes?</b><div class="small mute">Pega la frase, toca la palabra y queda en tu repaso con su contexto.</div></div><button class="btn pri sm" data-act="add">Agregar</button></div>${mineRows(L).length ? `<div class="xs mute" style="margin-top:6px">${mineRows(L).length} en <button class="linkish" data-go="mias">Mis palabras</button></div>` : ''}</div>
+      <div class="card newcard"><div class="row"><span class="gi">${ic('plus')}</span><div class="sp"><b>¿Encontraste una palabra que no sabes?</b><div class="small mute">Pega la frase, toca la palabra y queda en tu repaso con su contexto.</div></div><button class="btn pri sm" data-act="add">Agregar</button></div>${mineRows(L).length ? `<div class="xs mute" style="margin-top:6px">${mineRows(L).length} en <button class="linkish" data-go="mias">Mis palabras</button></div>` : ''}</div>
       <div class="card">
         <div class="row"><h2 class="sp" style="margin:0">Esta semana</h2><span class="small mute">${weekend ? 'Fin de semana: repasa lo de la semana y avanza a tu ritmo.' : 'Entre semana: chino 70 min, inglés 30 min.'}</span></div>
         <div class="week">${wk.map((d, i) => `<div class="${i === todayIdx ? 'now' : i > todayIdx ? 'later' : ''}" title="${d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })}"><i class="${i > todayIdx ? '' : actLevel(act(dkey(d)))}"></i>${['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá'][i]}</div>`).join('')}</div>
@@ -1270,7 +1270,7 @@ function saveMined(lang, items, sentence, st) {
 function openAdd(pre) {
   ad = { lang: S.lang, text: '', toks: [], sel: new Set(), charMode: false, edit: {}, st: '', saved: [], busy: false };
   if (pre) Object.assign(ad, pre);
-  $('#dlgin').innerHTML = ''; drawAdd(); $('#dlg').showModal(); setTimeout(() => { const t = $('#adText'); if (t && !ad.text) t.focus(); }, 40);
+  $('#dlgin').innerHTML = ''; drawAdd(); $('#dlg').showModal(); setTimeout(() => { const t = $('#fzText'); if (!t) return; if (getComputedStyle(t).display === 'none') { t.insertAdjacentHTML('afterend', '<p class="small" style="color:var(--red)">Una extensión del navegador (como un bloqueador de anuncios) está ocultando el cuadro de texto. Desactívala para este sitio y recarga.</p>'); return; } if (!ad.text) t.focus(); }, 40);
 }
 function adGroups() {
   const g = []; let cur = null;
@@ -1294,31 +1294,31 @@ function drawAdd() {
   const L = ad.lang, groups = adGroups(), noAI = inClaude() || !aiReady();
   const restHTML = `
   ${ad.toks.length ? `<label>2. Toca las palabras que no sabes</label>
-  <div class="toks ${L === 'zh' ? 'hz' : ''}" id="adToks">${ad.toks.map((tk, i) => tk.w ? `<button class="tok ${ad.sel.has(i) ? 'on' : ''}" data-t="${i}">${esc(tk.t)}</button>` : `<span class="sep">${esc(tk.t)}</span>`).join('')}</div>
-  <div class="row" style="margin-top:8px"><button class="btn sm" id="adAll">${ic('plus')}Guardar la frase completa</button><span class="xs mute">como una sola tarjeta</span></div>
-  <p class="xs mute" style="margin:6px 0 0">Toca dos seguidas para guardarlas juntas (${L === 'zh' ? 'por ejemplo una palabra de dos caracteres' : 'por ejemplo un phrasal verb como “fell through”'}).${L === 'zh' ? ` <button class="linkish" id="adChars">${ad.charMode ? 'Volver a palabras' : 'Separar en caracteres'}</button>` : ''}</p>` : ''}
+  <div class="toks ${L === 'zh' ? 'hz' : ''}" id="fzToks">${ad.toks.map((tk, i) => tk.w ? `<button class="tok ${ad.sel.has(i) ? 'on' : ''}" data-t="${i}">${esc(tk.t)}</button>` : `<span class="sep">${esc(tk.t)}</span>`).join('')}</div>
+  <div class="row" style="margin-top:8px"><button class="btn sm" id="fzAll">${ic('plus')}Guardar la frase completa</button><span class="xs mute">como una sola tarjeta</span></div>
+  <p class="xs mute" style="margin:6px 0 0">Toca dos seguidas para guardarlas juntas (${L === 'zh' ? 'por ejemplo una palabra de dos caracteres' : 'por ejemplo un phrasal verb como “fell through”'}).${L === 'zh' ? ` <button class="linkish" id="fzChars">${ad.charMode ? 'Volver a palabras' : 'Separar en caracteres'}</button>` : ''}</p>` : ''}
   ${groups.length ? `<label>3. Revisa ${groups.length === 1 ? 'la palabra' : 'las ' + groups.length + ' palabras'}</label>
-  <div class="adw">${groups.map((g, k) => `<div class="adrow" data-k="${k}">
+  <div class="fzw">${groups.map((g, k) => `<div class="fzrow" data-k="${k}">
     <div class="row"><b class="${L === 'zh' ? 'hz' : ''}" style="font-size:${L === 'zh' ? 26 : 19}px">${esc(g.h)}</b>${g.lk.from ? `<span class="tag jade">${esc(g.lk.from)}</span>` : `<span class="tag">${g.m ? 'tuya' : 'no está en el diccionario'}</span>`}<span class="sp"></span><button class="icon" data-say="${k}" aria-label="Escuchar">${ic('vol')}</button></div>
     ${L === 'zh' ? `<div class="grid2" style="gap:8px"><div><input type="text" data-f="py" value="${esc(g.py)}" placeholder="pinyin (ban4 o bàn)" aria-label="Pinyin"></div><div><input type="text" data-f="m" value="${esc(g.m)}" placeholder="Significado" aria-label="Significado"></div></div>
       ${g.lk.readings && g.lk.readings.length > 1 ? `<div class="chips" style="margin-top:6px">${g.lk.readings.map((r, j) => `<button class="chip sm" data-rd="${j}" aria-pressed="${r.py === g.py}">${esc(r.py)}</button>`).join('')}<span class="xs mute">otra lectura</span></div>` : ''}
       ${g.lk.hint && !g.m ? `<p class="xs mute" style="margin:6px 0 0">Por carácter: ${esc(g.lk.hint)}</p>` : ''}`
       : `<input type="text" data-f="m" value="${esc(g.m)}" placeholder="Qué significa aquí (en español o inglés)" aria-label="Significado">`}
   </div>`).join('')}</div>
-  <label for="adSt">Traducción de la frase <span class="mute">(opcional)</span></label>
-  <input type="text" id="adSt" value="${esc(ad.st)}" placeholder="${L === 'zh' ? 'Qué dice la frase completa' : 'Qué dice la frase en español'}">
-  <div class="row" style="margin-top:12px"><button class="btn pri" id="adSave">${ic('plus')}${groups.length === 1 ? 'Guardar y repasar' : 'Guardar ' + groups.length + ' y repasar'}</button><button class="btn" id="adAI" ${noAI ? 'disabled' : ''}>${ic('spark')}Completar con IA</button></div>
+  <label for="fzSt">Traducción de la frase <span class="mute">(opcional)</span></label>
+  <input type="text" id="fzSt" value="${esc(ad.st)}" placeholder="${L === 'zh' ? 'Qué dice la frase completa' : 'Qué dice la frase en español'}">
+  <div class="row" style="margin-top:12px"><button class="btn pri" id="fzSave">${ic('plus')}${groups.length === 1 ? 'Guardar y repasar' : 'Guardar ' + groups.length + ' y repasar'}</button><button class="btn" id="fzAI" ${noAI ? 'disabled' : ''}>${ic('spark')}Completar con IA</button></div>
   ${inClaude() ? '<p class="xs mute" style="margin-top:6px">La IA gratis solo funciona en la versión de tu computadora. Aquí el diccionario llena lo que puede y tú escribes el resto.</p>' : !aiReady() ? '<p class="xs mute" style="margin-top:6px">Conecta Groq o Gemini en Ajustes para completar significados y traducciones con IA.</p>' : ''}
-  <div class="ai" id="adOut"></div>` : (ad.toks.length ? '' : `<div class="row" style="margin-top:10px"><button class="btn pri" id="adGo">Siguiente</button></div>`)}
+  <div class="ai" id="fzOut"></div>` : (ad.toks.length ? '' : `<div class="row" style="margin-top:10px"><button class="btn pri" id="fzGo">Siguiente</button></div>`)}
   ${ad.saved.length ? `<div class="soft" style="margin-top:14px;padding:10px 14px"><b>Guardadas ahora:</b> <span class="${L === 'zh' ? 'hz' : ''}">${ad.saved.map(esc).join(' · ')}</span><div class="xs mute">Ya están en Repasar con su frase. Pega otra frase arriba para seguir.</div><button class="btn sm" data-go="mias" style="margin-top:8px">${ic('bookmark')}Ver Mis palabras</button></div>` : ''}`;
-  let ta = $('#dlgin #adText');
+  let ta = $('#dlgin #fzText');
   if (!ta) {
-    $('#dlgin').innerHTML = `<div class="row"><h2 class="sp" style="margin:0">Agregar desde una frase</h2><button class="icon" id="adx" aria-label="Cerrar">${ic('x')}</button></div>
-  <div class="row" style="margin-top:10px"><div class="seg" role="group" aria-label="Idioma de la frase"><button class="hz" data-al="zh" aria-pressed="${L === 'zh'}">中文</button><button data-al="en" aria-pressed="${L === 'en'}">English</button></div><span class="small mute sp" id="adHint">${L === 'zh' ? 'Pinyin y significado salen del diccionario.' : 'The app keeps the whole sentence for context.'}</span></div>
-  <label for="adText">1. Pega la frase donde la encontraste</label>
-  <textarea id="adText" class="${L === 'zh' ? 'hz' : ''}" style="min-height:70px;font-size:18px" placeholder="${L === 'zh' ? '例：我们要把这个计划落实到每个人。' : 'Ex.: She couldn’t fathom why the deal fell through.'}">${esc(ad.text)}</textarea><div id="adDyn"></div>`;
-    ta = $('#adText'); let tmr, comp = false;
-    $('#adx').onclick = () => { $('#dlg').close(); render(); };
+    $('#dlgin').innerHTML = `<div class="row"><h2 class="sp" style="margin:0">Agregar desde una frase</h2><button class="icon" id="fzx" aria-label="Cerrar">${ic('x')}</button></div>
+  <div class="row" style="margin-top:10px"><div class="seg" role="group" aria-label="Idioma de la frase"><button class="hz" data-al="zh" aria-pressed="${L === 'zh'}">中文</button><button data-al="en" aria-pressed="${L === 'en'}">English</button></div><span class="small mute sp" id="fzHint">${L === 'zh' ? 'Pinyin y significado salen del diccionario.' : 'The app keeps the whole sentence for context.'}</span></div>
+  <label for="fzText">1. Pega la frase donde la encontraste</label>
+  <textarea id="fzText" class="${L === 'zh' ? 'hz' : ''}" style="min-height:70px;font-size:18px" placeholder="${L === 'zh' ? '例：我们要把这个计划落实到每个人。' : 'Ex.: She couldn’t fathom why the deal fell through.'}">${esc(ad.text)}</textarea><div id="fzDyn"></div>`;
+    ta = $('#fzText'); let tmr, comp = false;
+    $('#fzx').onclick = () => { $('#dlg').close(); render(); };
     $$('[data-al]').forEach(b => b.onclick = () => { ad.lang = b.dataset.al; ad.edit = {}; retok(); });
     ta.addEventListener('compositionstart', () => { comp = true; });
     ta.addEventListener('compositionend', () => { comp = false; ta.oninput(); });
@@ -1328,15 +1328,15 @@ function drawAdd() {
     $$('[data-al]').forEach(b => b.setAttribute('aria-pressed', b.dataset.al === L));
     ta.className = L === 'zh' ? 'hz' : '';
     ta.placeholder = L === 'zh' ? '例：我们要把这个计划落实到每个人。' : 'Ex.: She couldn’t fathom why the deal fell through.';
-    const hn = $('#adHint'); if (hn) hn.textContent = L === 'zh' ? 'Pinyin y significado salen del diccionario.' : 'The app keeps the whole sentence for context.';
+    const hn = $('#fzHint'); if (hn) hn.textContent = L === 'zh' ? 'Pinyin y significado salen del diccionario.' : 'The app keeps the whole sentence for context.';
     if (document.activeElement !== ta && ta.value !== ad.text) ta.value = ad.text;
   }
-  $('#adDyn').innerHTML = restHTML;
-  const go = $('#adGo'); if (go) go.onclick = () => retok();
-  const tk = $('#adToks'); if (tk) tk.onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const i = +b.dataset.t; ad.whole = false; ad.sel.has(i) ? ad.sel.delete(i) : ad.sel.add(i); drawAdd(); };
-  const aal = $('#adAll'); if (aal) aal.onclick = () => { const ws = ad.toks.map((t, i) => t.w ? i : -1).filter(i => i >= 0); if (!ws.length) return; ad.sel = new Set(ws); ad.whole = true; drawAdd(); const b2 = $('#adSave'); if (b2) b2.scrollIntoView({ block: 'center' }); };
-  const chb = $('#adChars'); if (chb) chb.onclick = () => { ad.charMode = !ad.charMode; retok(); };
-  $$('.adrow').forEach(row => {
+  $('#fzDyn').innerHTML = restHTML;
+  const go = $('#fzGo'); if (go) go.onclick = () => retok();
+  const tk = $('#fzToks'); if (tk) tk.onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const i = +b.dataset.t; ad.whole = false; ad.sel.has(i) ? ad.sel.delete(i) : ad.sel.add(i); drawAdd(); };
+  const aal = $('#fzAll'); if (aal) aal.onclick = () => { const ws = ad.toks.map((t, i) => t.w ? i : -1).filter(i => i >= 0); if (!ws.length) return; ad.sel = new Set(ws); ad.whole = true; drawAdd(); const b2 = $('#fzSave'); if (b2) b2.scrollIntoView({ block: 'center' }); };
+  const chb = $('#fzChars'); if (chb) chb.onclick = () => { ad.charMode = !ad.charMode; retok(); };
+  $$('.fzrow').forEach(row => {
     const g = groups[+row.dataset.k];
     $$('[data-f]', row).forEach(inp => {
       inp.oninput = () => { ad.edit[g.h] = Object.assign({ py: g.py, m: g.m }, ad.edit[g.h], { [inp.dataset.f]: inp.value }); };
@@ -1345,15 +1345,15 @@ function drawAdd() {
     $$('[data-rd]', row).forEach(b => b.onclick = () => { const r = g.lk.readings[+b.dataset.rd]; ad.edit[g.h] = { py: r.py, m: r.m }; drawAdd(); });
     const sy = $('[data-say]', row); if (sy) sy.onclick = () => speak(g.h, L);
   });
-  const st = $('#adSt'); if (st) st.oninput = () => { ad.st = st.value; };
-  const sv = $('#adSave'); if (sv) sv.onclick = () => {
+  const st = $('#fzSt'); if (st) st.oninput = () => { ad.st = st.value; };
+  const sv = $('#fzSave'); if (sv) sv.onclick = () => {
     const gs = adGroups(); if (!gs.length) return;
     saveMined(L, gs, ad.text, ad.st); miLang = L; miTab = 'mias';
     ad.saved.push(...gs.map(x => x.h)); toast(gs.length === 1 ? 'Guardada con su frase. Ya está en Repasar.' : gs.length + ' palabras guardadas con su frase. Ya están en Repasar.');
-    Object.assign(ad, { text: '', toks: [], sel: new Set(), edit: {}, st: '', charMode: false, whole: false }); const tx = $('#adText'); if (tx) tx.value = ''; drawAdd(); renderNav(); setTimeout(() => $('#adText') && $('#adText').focus(), 30);
+    Object.assign(ad, { text: '', toks: [], sel: new Set(), edit: {}, st: '', charMode: false, whole: false }); const tx = $('#fzText'); if (tx) tx.value = ''; drawAdd(); renderNav(); setTimeout(() => $('#fzText') && $('#fzText').focus(), 30);
   };
-  const ab = $('#adAI'); if (ab) ab.onclick = async () => {
-    const gs = adGroups(); if (!gs.length || ad.busy) return; ad.busy = true; ab.disabled = true; $('#adOut').innerHTML = SHIM;
+  const ab = $('#fzAI'); if (ab) ab.onclick = async () => {
+    const gs = adGroups(); if (!gs.length || ad.busy) return; ad.busy = true; ab.disabled = true; $('#fzOut').innerHTML = SHIM;
     const ask = L === 'zh'
       ? `Frase: "${ad.text}". Palabras: ${gs.map(x => x.h).join(', ')}. Devuelve SOLO JSON: {"translation":"traducción natural de la frase al español","words":[{"word":"…","pinyin":"pinyin con tildes según el contexto","meaning":"significado en español en ESTA frase, máximo 8 palabras"}]}`
       : `Sentence: "${ad.text}". Words: ${gs.map(x => x.h).join(', ')}. Return ONLY JSON: {"translation":"traducción natural al español","words":[{"word":"…","meaning":"significado en español en ESTA frase, máximo 8 palabras"}]}`;
@@ -1363,7 +1363,7 @@ function drawAdd() {
       for (const x of j.words || []) { const g = gs.find(y => y.h === x.word) || gs[(j.words || []).indexOf(x)]; if (!g) continue; ad.edit[g.h] = { py: x.pinyin ? numToMarks(x.pinyin) : g.py, m: x.meaning || g.m }; }
       if (j.translation && !ad.st) ad.st = j.translation;
       ad.busy = false; drawAdd();
-    } catch (er) { ad.busy = false; ab.disabled = false; $('#adOut').innerHTML = `<p class="small" style="color:var(--red)">${esc(er.message || 'No pude completar con IA.')}</p>`; }
+    } catch (er) { ad.busy = false; ab.disabled = false; $('#fzOut').innerHTML = `<p class="small" style="color:var(--red)">${esc(er.message || 'No pude completar con IA.')}</p>`; }
   };
 }
 

@@ -181,18 +181,18 @@ label{font-weight:700;font-size:14px;display:block;margin:12px 0 5px}
 .box svg.grid{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;color:var(--red)}
 .box .hw{position:absolute;inset:0}
 .hw,.hw svg,.mini div,.mini svg{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.addside{width:100%;justify-content:center;margin:4px 0 10px}
-.addtop{background:var(--red);color:var(--onred)}
-.addcard .gi{color:var(--red)}
+.newside{width:100%;justify-content:center;margin:4px 0 10px}
+.newtop{background:var(--red);color:var(--onred)}
+.newcard .gi{color:var(--red)}
 .linkish{border:0;background:none;padding:0;color:var(--red);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
 .toks{display:flex;flex-wrap:wrap;align-items:center;gap:6px 2px;padding:12px;border:1.5px dashed var(--line);border-radius:14px;background:var(--card2);font-size:19px;line-height:1.5}
 .toks .tok{border:1.5px solid transparent;background:none;border-radius:9px;padding:2px 6px;font:inherit;color:var(--ink);cursor:pointer;min-height:38px}
 .toks .tok:hover{border-color:var(--line);background:var(--bg2)}
 .toks .tok.on{background:var(--red);color:var(--onred);border-color:var(--red)}
 .toks .sep{white-space:pre-wrap;color:var(--mute)}
-.adw{display:grid;gap:10px}
-.adrow{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--card)}
-.adrow .row{margin-bottom:8px}
+.fzw{display:grid;gap:10px}
+.fzrow{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--card)}
+.fzrow .row{margin-bottom:8px}
 .chip.sm{height:auto;min-width:0;padding:4px 10px;font-size:14px;min-height:30px}
 .ctx{max-width:640px;margin:10px auto 6px;padding:10px 14px;border-radius:12px;background:var(--bg2);font-size:18px;line-height:1.6;text-align:left}
 .ctx mark{background:color-mix(in srgb,var(--red) 18%,transparent);color:inherit;border-radius:5px;padding:0 3px;font-weight:700;box-shadow:inset 0 -2px 0 var(--red)}
@@ -366,14 +366,14 @@ aside{background:color-mix(in srgb,var(--bg2) 45%,var(--bg));padding:16px 12px;g
 .streak{border-radius:14px;box-shadow:var(--sh);padding:12px 14px}
 .linkbtn{min-height:36px;font-weight:550;font-size:14px;border-radius:10px}
 .linkbtn:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
-.addside{margin:2px 0 6px}
+.newside{margin:2px 0 6px}
 main{padding:34px 40px 100px;max-width:1120px}
 .head{margin-bottom:22px}
 
 /* Tarjetas y superficies */
 .card{border-radius:var(--r);padding:22px;box-shadow:var(--sh)}
 .soft{background:var(--bg2);border:1px solid var(--line)}
-.fact,.step,.adrow{border-radius:16px}
+.fact,.step,.fzrow{border-radius:16px}
 .step .n{border-radius:10px;background:color-mix(in srgb,var(--red) 12%,transparent)}
 
 /* Botones táctiles, estilo Duolingo */
@@ -483,7 +483,7 @@ dialog .in{padding:24px;max-height:88vh;max-height:88dvh}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* Contraste: rellenos rojos con texto blanco legibles en claro y oscuro (AA), y estados que no se pierden al pasar el mouse */
 :root{--redfill:light-dark(#c8102e,#d3172f)}
-.btn.pri,.btn.pri:hover,.badge,.seal,.addtop,.msg.u,.mic,.opts button.bad,.tones button.bad,.toks .tok.on,.toks .tok.on:hover,.chip[aria-pressed=true],.chip[aria-pressed=true]:hover{background:var(--redfill);border-color:var(--redfill);color:#fff}
+.btn.pri,.btn.pri:hover,.badge,.seal,.newtop,.msg.u,.mic,.opts button.bad,.tones button.bad,.toks .tok.on,.toks .tok.on:hover,.chip[aria-pressed=true],.chip[aria-pressed=true]:hover{background:var(--redfill);border-color:var(--redfill);color:#fff}
 .btn.pri:hover{filter:brightness(1.08)}
 .hero .btn,.hero .btn:hover{background:#fff;color:#8f1023;border-color:#fff;box-shadow:0 3px 0 #0000003d}
 .hero .btn:hover{background:#fff1f2}
@@ -497,7 +497,7 @@ dialog .in{padding:24px;max-height:88vh;max-height:88dvh}
   <aside>
     <div class="logo"><div class="seal hz">竹</div><span>Bambú</span></div>
     <div class="seg" role="group" aria-label="Idioma"><button class="hz" data-lang="zh" aria-pressed="true">中文</button><button data-lang="en" aria-pressed="false">English</button></div>
-    <button class="btn pri addside" data-act="add"><span data-ic="plus"></span>Agregar palabra</button>
+    <button class="btn pri newside" data-act="add"><span data-ic="plus"></span>Agregar palabra</button>
     <nav class="side-nav" id="nav" aria-label="Secciones"></nav>
     <div class="side-foot">
       <div class="streak" id="sideStreak"></div>
@@ -511,7 +511,7 @@ dialog .in{padding:24px;max-height:88vh;max-height:88dvh}
       <div class="logo"><div class="seal hz">竹</div><span>Bambú</span></div>
       <div class="sp"></div>
       <div class="seg" role="group" aria-label="Idioma"><button class="hz" data-lang="zh" aria-pressed="true">中文</button><button data-lang="en" aria-pressed="false">EN</button></div>
-      <button class="icon addtop" data-act="add" aria-label="Agregar palabra"><span data-ic="plus"></span></button>
+      <button class="icon newtop" data-act="add" aria-label="Agregar palabra"><span data-ic="plus"></span></button>
       <button class="icon" data-act="search" aria-label="Buscar palabra"><span data-ic="search"></span></button>
       <button class="icon" data-act="settings" aria-label="Ajustes"><span data-ic="gear"></span></button>
     </div>
