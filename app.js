@@ -14,7 +14,7 @@ const LEVELS = {
 };
 const DEF = {
   v: 1, setup: false, lang: 'zh',
-  tracks: { zh: { on: true, level: '4', day: 1, per: 15 }, en: { on: true, level: 'B2', day: 1, per: 10 } },
+  tracks: { zh: { on: true, level: '1-3', day: 1, per: 70 }, en: { on: true, level: 'B2', day: 1, per: 10 } },
   exam: { zh: 'HSK 4', en: 'TOEFL iBT' },
   srs: {}, notes: {}, mn: {}, mean: {}, log: {}, custom: { zh: [], en: [] }, tones: {}, best: {}, theme: 'auto', cele: '',
   ai: { provider: 'groq', ollamaUrl: 'http://localhost:11434', ollamaModel: 'qwen2.5:7b', groqKey: '', groqModel: 'llama-3.3-70b-versatile', geminiKey: '', geminiModel: 'gemini-2.5-flash' },
@@ -25,6 +25,8 @@ try { S = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { S = null;
 S = Object.assign(structuredClone(DEF), S || {});
 for (const k of ['tracks','ai','voice','exam','custom','tones','best','mn','mean']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
 S.tracks.zh = Object.assign({}, DEF.tracks.zh, S.tracks.zh); S.tracks.en = Object.assign({}, DEF.tracks.en, S.tracks.en);
+/* Paso 0: empezar por el repaso de HSK 1-3 si aún no se empezó HSK 4 */
+if (!S.m13) { const z0 = S.tracks.zh; if (z0.level === '4' && z0.day === 1 && !Object.keys(S.srs || {}).some(k => k.startsWith('zh|4|'))) { z0.level = '1-3'; z0.per = 70; } S.m13 = 1; }
 
 let saveT;
 function save() {
@@ -377,6 +379,7 @@ function rHoy() {
       <div class="card">
         <h2>Tus dos ritmos</h2>
         ${['zh', 'en'].map(l => { const tt = S.tracks[l], dw2 = dayWords(l), ln = dw2.filter(w => card(w.id)).length, pct = 100 * (tt.day - 1) / maxDay(l); return `<div class="track"><div class="row"><b class="sp">${l === 'zh' ? '中文 · ' : 'English · '}${esc(levelName(l, tt.level))}</b><span class="small mute">${pct.toFixed(0)}%</span></div><div class="meter" style="margin:6px 0"><i style="width:${pct.toFixed(1)}%"></i></div><div class="small mute">Día ${tt.day} de ${maxDay(l)} · hoy ${ln}/${dw2.length} nuevas · ${dueIds(l).length} repasos</div></div>`; }).join('')}
+        ${L === 'zh' && t.level === '1-3' && learned >= dw.length && dw.length && t.day >= maxDay(L) ? `<button class="btn pri" id="toHsk4" style="margin-top:6px">${ic('check')}Terminé el repaso: pasar a HSK 4</button>` : ''}
         ${learned >= dw.length && dw.length && t.day < maxDay(L) ? `<button class="btn pri" id="nextDay" style="margin-top:6px">${ic('check')}Terminé: pasar al Día ${t.day + 1}</button>` : ''}
       </div>
       <div class="card addcard"><div class="row"><span class="gi">${ic('plus')}</span><div class="sp"><b>¿Encontraste una palabra que no sabes?</b><div class="small mute">Pega la frase, toca la palabra y queda en tu repaso con su contexto.</div></div><button class="btn pri sm" data-act="add">Agregar</button></div>${mineRows(L).length ? `<div class="xs mute" style="margin-top:6px">${mineRows(L).length} en <button class="linkish" data-go="mias">Mis palabras</button></div>` : ''}</div>
@@ -396,6 +399,7 @@ function rHoy() {
     </div>
   </details>`;
   const hw = $('#heroWord'); if (hw && first) hw.onclick = () => speak(first.h, L);
+  const h4 = $('#toHsk4'); if (h4) h4.onclick = () => { t.level = '4'; t.day = 1; t.per = 15; save(); confetti(); toast('¡Repaso de HSK 1-3 completo! Ahora sigues con HSK 4, 15 palabras al día.'); render(); };
   const nd = $('#nextDay'); if (nd) nd.onclick = () => { t.day++; save(); confetti(); toast('¡Día ' + (t.day - 1) + ' completo! Ahora estás en el Día ' + t.day + '.'); render(); };
   if (done === goals.length && S.cele !== todayKey() + L) { S.cele = todayKey() + L; save(); confetti(); }
 }
@@ -1137,7 +1141,7 @@ function openSettings(focus) {
   $('#dlgin').innerHTML = `<div class="row"><h2 class="sp">${S.setup ? 'Ajustes' : 'Bienvenido a Bambú'}</h2><button class="icon" id="sx" aria-label="Cerrar">${ic('x')}</button></div>
   ${S.setup ? '' : '<p class="mute">Elige tu nivel y cuántas palabras nuevas quieres al día. Puedes cambiarlo cuando quieras.</p>'}
   <h3 style="margin-top:12px">Chino</h3>
-  <div class="grid2"><div><label for="szl">Nivel</label><select id="szl">${lvOpts('zh', z.level)}</select></div><div><label for="szp">Palabras nuevas por día</label><select id="szp">${[5, 8, 10, 12, 15, 20].map(n => `<option ${n === z.per ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+  <div class="grid2"><div><label for="szl">Nivel</label><select id="szl">${lvOpts('zh', z.level)}</select></div><div><label for="szp">Palabras nuevas por día</label><select id="szp">${[5, 8, 10, 12, 15, 20, 30, 50, 70].map(n => `<option ${n === z.per ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
   <div class="grid2"><div><label for="szd">Día actual</label><input type="number" id="szd" min="1" value="${z.day}"></div><div><label for="sze">Examen meta</label><select id="sze">${['HSK 1','HSK 2','HSK 3','HSK 4','HSK 5','HSK 6','HSK 7-9'].map(x => `<option ${x === S.exam.zh ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
   <h3 style="margin-top:16px">Inglés</h3>
   <div class="grid2"><div><label for="sel">Nivel</label><select id="sel">${lvOpts('en', e.level)}</select></div><div><label for="sep">Palabras nuevas por día</label><select id="sep">${[5, 8, 10, 12, 15, 20].map(n => `<option ${n === e.per ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
@@ -1177,7 +1181,8 @@ function openSettings(focus) {
   $('#sx').onclick = close;
   $('#ssave').onclick = () => {
     collect();
-    const zp = +$('#szp').value, ep = +$('#sep').value;
+    let zp = +$('#szp').value; const ep = +$('#sep').value;
+    { const nl = $('#szl').value; if (nl !== z.level && zp === z.per) { if (z.level === '1-3' && zp > 20) zp = 15; else if (nl === '1-3' && zp <= 20) zp = 70; } }
     const reDay = (t, np) => { if (np !== t.per) { const first = (t.day - 1) * t.per; t.day = Math.floor(first / np) + 1; t.per = np; } };
     if ($('#szl').value !== z.level) { z.level = $('#szl').value; z.day = 1; } else z.day = Math.max(1, +$('#szd').value || 1);
     if ($('#sel').value !== e.level) { e.level = $('#sel').value; e.day = 1; } else e.day = Math.max(1, +$('#sed').value || 1);
