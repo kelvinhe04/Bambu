@@ -231,8 +231,12 @@ label{font-weight:700;font-size:14px;display:block;margin:12px 0 5px}
 .pairs .col{display:flex;flex-direction:column;gap:10px}
 .pair{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:10px 12px;min-height:58px;text-align:center;box-shadow:var(--sh);transition:.15s}
 .pair.sel{outline:3px solid var(--red)}
-.pair.gone{opacity:.25;pointer-events:none}
+.pair.gone{opacity:.35;pointer-events:none;border-style:dashed;box-shadow:none}
 .pair.shake{animation:shake .35s}
+.pair.bad{background:color-mix(in srgb,var(--bad) 22%,var(--card))!important;border-color:var(--bad)!important}
+.pair.sel{background:color-mix(in srgb,var(--red) 14%,var(--card))}
+.pair:not(.gone):hover{border-color:var(--ink)}
+.pairs .eyebrow{text-align:center}
 @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .mic{width:84px;height:84px;border-radius:50%;border:0;background:var(--red);color:#fff;display:grid;place-items:center;box-shadow:0 8px 24px #c8102e55}
 .mic svg{width:34px;height:34px}

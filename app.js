@@ -1136,39 +1136,67 @@ function pHablar() {
 
 /* ----- Parejas ----- */
 let pg = null;
-const shortM = m => { const s = String(m).split(/[;；|]/)[0].trim(); return s.length > 48 ? s.slice(0, 46) + '…' : s; };
+/* Significado corto y limpio: sin paréntesis, sin caracteres chinos que regalen la respuesta */
+const shortM = m => { let x = String(m || '').split(/[;；|]/)[0].replace(/\(.*?\)|（.*?）|\[.*?\]/g, ' ').replace(/[㐀-鿿]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:-]+|[\s,.:-]+$/g, '').trim(); return x.length > 40 ? x.slice(0, 38) + '…' : x; };
+/* En chino las listas traen el significado en inglés: con tu IA lo paso a un español corto y lo guardo */
+let esBusy = false;
+async function pairsSpanish(words) {
+  if (esBusy || !aiReady() || inClaude()) return false;
+  S.esm = S.esm || {}; const need = words.filter(w => !S.esm[w.id]).slice(0, 40); if (!need.length) return false;
+  esBusy = true;
+  try {
+    const t = await ai([{ role: 'user', content: 'Traduce al español el sentido principal de cada palabra china, en 1 a 4 palabras, sin paréntesis ni caracteres chinos. Responde SOLO con JSON {"0":"…","1":"…"}.\n' + need.map((w, i) => `${i}: ${w.h} = ${shortM(w.m)}`).join('\n') }], 'Eres un traductor preciso. Respondes solo con JSON válido.');
+    const j = parseJSONish(t); need.forEach((w, i) => { const v = j[i] || j[String(i)]; if (v && typeof v === 'string') S.esm[w.id] = shortM(v); }); save(); return true;
+  } catch (e) { return false; } finally { esBusy = false; }
+}
+const pairM = w => w.lang === 'zh' && S.esm && S.esm[w.id] ? S.esm[w.id] : shortM(w.m);
 function newPairs() {
   const L = S.lang, pool = practicePool(L).slice();
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  const seenM = new Set(), items = [];
-  for (const w of pool) { const m = shortM(w.m); if (!m || seenM.has(m) || /buscar en pleco|^variant of|^see |^old variant/i.test(m)) continue; seenM.add(m); items.push({ id: w.id, h: w.h, m }); if (items.length === 6) break; }
+  const seenM = new Set(), seenH = new Set(), items = [];
+  for (const w of pool) { const m = pairM(w); if (!m || seenM.has(m.toLowerCase()) || seenH.has(w.h) || /buscar en pleco|^variant of|^see |^old variant|^surname/i.test(m)) continue; seenM.add(m.toLowerCase()); seenH.add(w.h); items.push({ id: w.id, h: w.h, py: w.py || '', m }); if (items.length === 6) break; }
   const R = items.map((_, i) => i).sort(() => Math.random() - .5);
-  pg = { lang: L, items, R, sel: null, done: new Set(), miss: 0, t0: 0, end: 0 };
+  pg = { lang: L, items, R, sel: null, done: new Set(), bad: new Set(), miss: 0, t0: 0, end: 0, flash: null, round: (pg && pg.lang === L ? pg.round : 0) + 1 };
+  if (L === 'zh' && aiReady() && !inClaude() && pool.some(w => !(S.esm && S.esm[w.id]))) pairsSpanish(pool).then(ok => { if (ok && pg && !pg.t0 && view === 'practicar' && prTab === 'parejas') { const r = pg.round; pg = null; newPairs(); pg.round = r; pParejas(); } });
 }
 function pParejas() {
   if (!pg || pg.lang !== S.lang) newPairs();
   const L = S.lang, el = $('#pbody'), best = S.best[L];
-  if (pg.items.length < 3) { el.innerHTML = '<div class="card empty"><p class="mute">Necesitas al menos 3 palabras en tu lista del día.</p></div>'; return; }
-  const fin = pg.done.size === pg.items.length;
-  el.innerHTML = `<p class="mute">Une cada palabra con su significado lo más rápido que puedas. ${best ? 'Tu mejor tiempo: <b>' + best.toFixed(1) + ' s</b>.' : ''}</p>
-  ${fin ? `<div class="card empty"><div class="hz">赞</div><h2 style="margin-top:12px">${((pg.end - pg.t0) / 1000).toFixed(1)} segundos</h2><p class="mute">${pg.miss ? pg.miss + ' errores' : 'Sin errores'}${best && (pg.end - pg.t0) / 1000 <= best ? ' · ¡nuevo récord!' : ''}</p><button class="btn pri" id="pgN">Otra ronda</button></div>`
-    : `<div class="pairs"><div class="col">${pg.items.map((it, i) => `<button class="pair ${L === 'zh' ? 'hz' : ''} ${pg.done.has(i) ? 'gone' : ''} ${pg.sel && pg.sel.s === 'l' && pg.sel.i === i ? 'sel' : ''}" data-s="l" data-i="${i}" style="${L === 'zh' ? 'font-size:28px' : 'font-weight:800'}">${esc(it.h)}</button>`).join('')}</div>
-      <div class="col">${pg.R.map(i => `<button class="pair small ${pg.done.has(i) ? 'gone' : ''} ${pg.sel && pg.sel.s === 'r' && pg.sel.i === i ? 'sel' : ''}" data-s="r" data-i="${i}">${esc(pg.items[i].m)}</button>`).join('')}</div></div>`}`;
-  const n = $('#pgN'); if (n) n.onclick = () => { newPairs(); pParejas(); };
+  if (pg.items.length < 3) { el.innerHTML = '<div class="card empty"><p class="mute">Necesitas al menos 3 palabras en Aprender o en tu repaso para jugar.</p></div>'; return; }
+  const fin = pg.done.size === pg.items.length, n = pg.items.length;
+  const head = `<div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:10px"><p class="mute sp" style="margin:0">Toca una palabra y luego su significado. ${best ? 'Tu mejor tiempo: <b>' + best.toFixed(1) + ' s</b>.' : ''}</p><span class="tag">Ronda ${pg.round}</span><span class="tag ${pg.miss ? 'red' : ''}">${pg.miss} ${pg.miss === 1 ? 'error' : 'errores'}</span></div><div class="meter jade" style="margin-bottom:12px"><i style="width:${100 * pg.done.size / n}%"></i></div>`;
+  if (fin) {
+    const secs = (pg.end - pg.t0) / 1000;
+    el.innerHTML = head + `<div class="card" style="text-align:center"><div class="hz" style="font-size:40px">${pg.miss ? '好' : '赞'}</div><h2 style="margin:8px 0 4px">${secs.toFixed(1)} segundos</h2><p class="mute" style="margin:0 0 12px">${pg.miss ? pg.miss + (pg.miss === 1 ? ' error' : ' errores') : 'Sin errores'}${best && secs <= best ? ' · ¡nuevo récord!' : ''}</p>
+      <div style="text-align:left;max-width:520px;margin:0 auto">${pg.items.map((it, i) => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><button class="icon" data-say="${i}" aria-label="Escuchar">${ic('vol')}</button><div class="sp">${L === 'zh' ? `<span class="hz" style="font-size:22px;font-weight:700">${esc(it.h)}</span> ${pyHTML(it.py)}` : `<b>${esc(it.h)}</b>`}<div class="small mute">${esc(it.m)}</div></div>${pg.bad.has(i) ? '<span class="tag red">Fallaste</span>' : ''}</div>`).join('')}</div>
+      <div class="row" style="justify-content:center;margin-top:14px"><button class="btn pri" id="pgN">Otra ronda</button></div></div>`;
+    $('#pgN').onclick = () => { newPairs(); pParejas(); };
+    $$('[data-say]', el).forEach(b => b.onclick = () => speak(pg.items[+b.dataset.say].h, L));
+    return;
+  }
+  const cls = (s, i) => { const f = pg.flash; let c = 'pair'; if (pg.done.has(i)) c += ' gone'; if (pg.sel && pg.sel.s === s && pg.sel.i === i) c += ' sel'; if (f && f.ok && f.i === i) c += ' ok'; if (f && !f.ok && ((s === 'l' && f.l === i) || (s === 'r' && f.r === i))) c += ' bad shake'; return c; };
+  el.innerHTML = head + `<div class="pairs"><div class="col"><div class="eyebrow">${L === 'zh' ? 'Palabra' : 'Word'}</div>${pg.items.map((it, i) => `<button class="${cls('l', i)} ${L === 'zh' ? 'hz' : ''}" data-s="l" data-i="${i}" style="${L === 'zh' ? 'font-size:26px' : 'font-weight:800'}">${esc(it.h)}${pg.done.has(i) && L === 'zh' ? `<small style="display:block;font-size:13px;font-family:inherit">${esc(it.py)}</small>` : ''}</button>`).join('')}</div>
+    <div class="col"><div class="eyebrow">Significado</div>${pg.R.map(i => `<button class="${cls('r', i)}" data-s="r" data-i="${i}">${esc(pg.items[i].m)}</button>`).join('')}</div></div>
+    ${L === 'zh' && !(aiReady() && !inClaude()) && pg.items.some(it => !(S.esm && S.esm[it.id])) ? '<p class="xs mute" style="margin-top:10px">Los significados salen en inglés. Con tu IA conectada en Ajustes salen en español.</p>' : ''}`;
   $$('.pair', el).forEach(b => b.onclick = () => {
+    if (pg.flash) return;
     if (!pg.t0) pg.t0 = Date.now();
     const s = b.dataset.s, i = +b.dataset.i;
-    if (s === 'l' && L === 'zh') speak(pg.items[i].h, 'zh');
+    if (s === 'l') speak(pg.items[i].h, L);
+    if (pg.sel && pg.sel.s === s && pg.sel.i === i) { pg.sel = null; return pParejas(); }
     if (!pg.sel || pg.sel.s === s) { pg.sel = { s, i }; return pParejas(); }
     const a = pg.sel; pg.sel = null;
-    if (a.i === i) {
-      pg.done.add(i);
-      if (pg.done.size === pg.items.length) { pg.end = Date.now(); const secs = (pg.end - pg.t0) / 1000; const old = S.best[L]; if (!old || secs < old) S.best[L] = secs; logAdd('g'); if (!old || secs < old) confetti(); }
-      pParejas();
+    const l = s === 'l' ? i : a.i, r = s === 'r' ? i : a.i;
+    if (l === r) {
+      pg.flash = { ok: true, i: l }; pParejas();
+      setTimeout(() => {
+        pg.flash = null; pg.done.add(l);
+        if (pg.done.size === pg.items.length) { pg.end = Date.now(); const secs = (pg.end - pg.t0) / 1000; const old = S.best[L]; if (!old || secs < old) S.best[L] = secs; logAdd('g'); if (!pg.miss) confetti(); }
+        pParejas();
+      }, 280);
     } else {
-      pg.miss++;
-      const other = $(`.pair[data-s="${a.s}"][data-i="${a.i}"]`, el); [b, other].forEach(x => x && x.classList.add('shake'));
-      setTimeout(pParejas, 380);
+      pg.miss++; pg.bad.add(l); pg.flash = { ok: false, l, r }; pParejas();
+      setTimeout(() => { pg.flash = null; pParejas(); }, 520);
     }
   });
 }
