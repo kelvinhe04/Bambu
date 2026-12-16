@@ -1,4 +1,4 @@
-// Lecciones de gramática HSK 1-4 escritas para Bambú.
+// Lecciones de gramática HSK 1-6 escritas para Bambú.
 // Cada punto: [id, nivel, título, estructura, explicación, expresión para buscar ejemplos, palabra que se completa]
 window.GRAM = [
 ['shi', 1, 'Ser: 是', 'A 是 B', 'Une dos sustantivos: “A es B”. No se usa delante de adjetivos: se dice 我很忙, no 我是忙.', '(?<![还但可于要就倒总老凡若像])是', '是'],
@@ -59,7 +59,34 @@ window.GRAM = [
 ['jinguan', 4, 'A pesar de: 尽管', '尽管 A，但是 / 还是 B', 'Algo real que no impide B. Parecido a 虽然.', '尽管[^，。]{1,10}，[^。]*(还是|但|也|可是|却)', '尽管'],
 ['nandao', 4, 'Pregunta retórica: 难道', '难道 … 吗？', 'Expresa sorpresa o reproche: 难道你不知道吗？ “¿Acaso no lo sabías?”.', '难道', '难道'],
 ['duilaishuo', 4, 'Para alguien: 对…来说', '对 A 来说，…', 'Da el punto de vista de A: 对我来说，汉字很难.', '对.{1,8}来说', '对'],
-['guanyu', 4, 'Acerca de: 关于', '关于 + tema，…', 'Introduce el tema del que se habla: 关于这个问题.', '关于', '关于']
+['guanyu', 4, 'Acerca de: 关于', '关于 + tema，…', 'Introduce el tema del que se habla: 关于这个问题.', '关于', '关于'],
+["jiran", 5, "Ya que: 既然…就", "既然 + hecho，(主语) + 就 + …", "Parte de algo que ya se sabe o se acepta y saca una conclusión: 既然你来了，就一起吃吧 “ya que viniste, comamos juntos”. Se parece a 因为, pero el motivo ya es conocido por los dos.", "既然", "既然"],
+["fouze", 5, "Si no, de lo contrario: 否则", "Condición，否则 + consecuencia", "Advierte lo que pasará si no se cumple lo anterior: 快点儿，否则要迟到了. Es más formal que 不然 y suele ir al inicio de la segunda parte.", "否则", "否则"],
+["chufei", 5, "A menos que: 除非…才 / 否则", "除非 + condición，才 + resultado / 除非…，否则…", "Marca la única condición que vale. Con 才: 除非你去，我才去 “solo voy si tú vas”. Con 否则: 除非下雨，否则我们去爬山.", "除非", "除非"],
+["naipa", 5, "Aunque sea: 哪怕…也", "哪怕 + caso extremo，也 + …", "Como 即使, pero más hablado y con más énfasis en lo extremo: 哪怕只有一个人，我也要去 “aunque sea una sola persona, iré”.", "哪怕", "哪怕"],
+["yuqi", 5, "En vez de… mejor: 与其…不如", "与其 A，不如 B", "Compara dos opciones y prefiere la segunda: 与其在家等，不如出去找 “en vez de esperar en casa, mejor salir a buscar”.", "与其|不如", "不如"],
+["yimian", 5, "Para evitar: 以免", "Acción，以免 + lo que no quieres", "Va al inicio de la segunda parte y dice qué se quiere evitar: 出门带伞，以免淋雨 “lleva paraguas para no mojarte”.", "以免", "以免"],
+["yibiano", 5, "Para que: 以便", "Acción，以便 + objetivo", "Expresa el propósito de forma formal: 请留下电话，以便我们联系你 “deja tu teléfono para que podamos contactarte”.", "以便", "以便"],
+["bingbu", 5, "En realidad no: 并不 / 并没有", "并 + 不 / 没(有) + verbo", "并 refuerza la negación y corrige lo que el otro cree: 这个问题并不难 “este problema en realidad no es difícil”.", "并(不|没)", "并"],
+["conglai", 5, "Nunca: 从来不 / 从来没", "从来 + 不 / 没(有) + verbo", "从来不 es un hábito (“nunca lo hago”); 从来没 es experiencia (“nunca lo he hecho”, muchas veces con 过).", "从来", "从来"],
+["fanzheng", 5, "De todas formas: 反正", "反正 + …", "Dice que el resultado no cambia sea como sea: 你别急，反正还有时间 “tranquilo, de todas formas hay tiempo”.", "反正", "反正"],
+["zongzhi", 5, "En resumen: 总之", "…，总之，…", "Resume lo dicho o cierra una lista: 总之，我们要早点儿出发 “en resumen, tenemos que salir temprano”.", "总之", "总之"],
+["nanguai", 5, "Con razón: 难怪", "难怪 + resultado (原来 + causa)", "Expresa que ahora entiendes algo: 难怪他这么累，原来昨晚没睡 “con razón está tan cansado, no durmió anoche”.", "难怪", "难怪"],
+["shifou", 5, "Si o no (formal): 是否", "是否 + verbo / adjetivo", "Versión escrita de “…不…”: 请确认你是否参加 “confirma si participarás”. Se usa en avisos, noticias y correos.", "是否", "是否"],
+["yiwei", 5, "Tomar como: 以…为…", "以 A 为 B", "Expresión escrita: “tomar A como B”. 以学生为中心 “centrado en el estudiante”. Muy común en textos formales.", "以[^，。？]{1,6}为", "以"],
+["hekuang", 6, "Mucho menos: 何况", "A 都 / 也…，何况 B 呢？", "Si A ya es así, B con más razón: 大人都搬不动，何况孩子呢？ “ni un adulto puede moverlo, mucho menos un niño”.", "何况", "何况"],
+["jibian", 6, "Aun si: 即便…也", "即便 + suposición，也 + …", "Igual que 即使, pero más escrito: 即便失败了，也不要放弃 “aun si fracasas, no te rindas”.", "即便", "即便"],
+["wulun", 6, "Fuera como fuera: 无论如何", "无论如何 + (都 / 也) + …", "Expresa decisión firme: 无论如何我都要完成 “pase lo que pase, lo terminaré”.", "无论如何", "无论如何"],
+["yiner", 6, "Por lo tanto: 因而 / 从而", "Causa，因而 / 从而 + resultado", "Conectores escritos. 因而 = “por eso”; 从而 = “y de este modo”, con un resultado que se logra: 改进方法，从而提高效率.", "因而|从而", "从而"],
+["jiaru", 6, "Si, en caso de: 假如 / 倘若", "假如 / 倘若 + condición，就 + …", "Equivalentes formales de 如果: 假如明天下雨，我们就改天去. 倘若 es todavía más literario.", "假如|倘若|假若", "假如"],
+["buzhi", 6, "No solo: 不仅 / 不只…而且 / 还", "不仅 A，而且 / 还 B", "Versión más formal de 不但…而且. Si cambia el sujeto, 不仅 va delante del primer sujeto.", "不仅|不只", "不仅"],
+["zhizhi", 6, "Hasta el punto de: 以至于 / 以致", "Causa，以至于 / 以致 + resultado", "El resultado llega muy lejos. 以致 suele ser negativo: 他太粗心，以致出了大错 “fue tan descuidado que cometió un gran error”.", "以至于|以至|以致", "以致"],
+["ningke", 6, "Prefiero aunque: 宁可…也不", "宁可 A，也不 B", "Elige algo malo antes que algo peor: 我宁可走路，也不坐他的车 “prefiero caminar antes que ir en su carro”.", "宁可|宁愿", "宁可"],
+["eryi", 6, "Nada más: 而已 / 罢了", "…而已 / 罢了", "Al final de la frase, quita importancia: 我只是开个玩笑而已 “solo era una broma, nada más”.", "而已|罢了", "而已"],
+["zhisuoyi", 6, "La razón por la que: 之所以…是因为", "之所以 A，是因为 B", "Pone primero el resultado y luego la causa: 我之所以学中文，是因为喜欢中国文化.", "之所以", "之所以"],
+["nayi", 6, "Mientras que: 而", "A，而 B", "而 une dos ideas que contrastan o se suceden en el texto escrito: 南方很热，而北方很冷 “el sur es caluroso, mientras que el norte es frío”.", "，而(?!且|已)", "而"],
+["suizhe", 6, "A medida que: 随着", "随着 + cambio，…", "Introduce un cambio que trae otro: 随着经济的发展，人们的生活越来越好 “con el desarrollo económico, la vida mejora”.", "随着", "随着"],
+["kejian", 6, "Se ve que: 可见", "Hecho，可见 + conclusión", "Saca una conclusión de lo anterior: 他每天练习，可见他很认真 “practica cada día, se ve que es muy serio”.", "可见", "可见"]
 ];
 // Ejemplos propios para los puntos con pocas frases en la colección HSK: [chino, pinyin, español, palabras]
 window.GRAM_EX = {
@@ -69,5 +96,19 @@ window.GRAM_EX = {
   yushi: [['天黑了，于是我们回家了。', 'tiān hēi le yú shì wǒ men huí jiā le', 'Oscureció, así que volvimos a casa.', '天 黑 了 于是 我们 回家 了'], ['他饿了，于是去买了面包。', 'tā è le yú shì qù mǎi le miàn bāo', 'Tenía hambre, así que fue a comprar pan.', '他 饿 了 于是 去 买 了 面包']],
   shenzhi: [['他忙得甚至没时间吃饭。', 'tā máng de shèn zhì méi shí jiān chī fàn', 'Está tan ocupado que ni siquiera tiene tiempo para comer.', '他 忙 得 甚至 没 时间 吃饭']],
   jinguan: [['尽管很难，他还是坚持学习。', 'jǐn guǎn hěn nán tā hái shi jiān chí xué xí', 'Aunque es difícil, sigue estudiando.', '尽管 很 难 他 还是 坚持 学习'], ['尽管下着雨，比赛还是开始了。', 'jǐn guǎn xià zhe yǔ bǐ sài hái shi kāi shǐ le', 'A pesar de la lluvia, el partido empezó.', '尽管 下 着 雨 比赛 还是 开始 了']],
-  nandao: [['难道你不知道吗？', 'nán dào nǐ bù zhī dào ma', '¿Acaso no lo sabías?', '难道 你 不 知道 吗'], ['难道他忘了今天的会吗？', 'nán dào tā wàng le jīn tiān de huì ma', '¿Acaso olvidó la reunión de hoy?', '难道 他 忘 了 今天 的 会 吗'], ['这么简单的问题，难道你不会吗？', 'zhè me jiǎn dān de wèn tí nán dào nǐ bú huì ma', 'Una pregunta tan fácil, ¿acaso no la sabes?', '这么 简单 的 问题 难道 你 不 会 吗']]
+  nandao: [['难道你不知道吗？', 'nán dào nǐ bù zhī dào ma', '¿Acaso no lo sabías?', '难道 你 不 知道 吗'], ['难道他忘了今天的会吗？', 'nán dào tā wàng le jīn tiān de huì ma', '¿Acaso olvidó la reunión de hoy?', '难道 他 忘 了 今天 的 会 吗'], ['这么简单的问题，难道你不会吗？', 'zhè me jiǎn dān de wèn tí nán dào nǐ bú huì ma', 'Una pregunta tan fácil, ¿acaso no la sabes?', '这么 简单 的 问题 难道 你 不 会 吗']],
+  jiran: [["既然你来了，就一起吃饭吧。","jì rán nǐ lái le jiù yì qǐ chī fàn ba","Ya que viniste, comamos juntos.","既然 你 来 了 就 一起 吃饭 吧"],["既然下雨了，我们就别出去了。","jì rán xià yǔ le wǒ men jiù bié chū qù le","Ya que está lloviendo, mejor no salgamos.","既然 下雨 了 我们 就 别 出去 了"],["既然你不舒服，就早点儿休息吧。","jì rán nǐ bù shū fu jiù zǎo diǎnr xiū xi ba","Ya que te sientes mal, descansa temprano.","既然 你 不 舒服 就 早 点儿 休息 吧"]],
+  chufei: [["除非你去，我才去。","chú fēi nǐ qù wǒ cái qù","Solo voy si tú vas.","除非 你 去 我 才 去"],["除非下大雨，否则我们明天去爬山。","chú fēi xià dà yǔ fǒu zé wǒ men míng tiān qù pá shān","A menos que llueva fuerte, mañana vamos a escalar.","除非 下 大雨 否则 我们 明天 去 爬山"],["除非你努力学习，才能通过考试。","chú fēi nǐ nǔ lì xué xí cái néng tōng guò kǎo shì","Solo si estudias duro podrás aprobar el examen.","除非 你 努力 学习 才 能 通过 考试"]],
+  naipa: [["哪怕只有一个人，我也要去。","nǎ pà zhǐ yǒu yí ge rén wǒ yě yào qù","Aunque sea una sola persona, iré.","哪怕 只有 一 个 人 我 也 要 去"],["哪怕再忙，他也每天给妈妈打电话。","nǎ pà zài máng tā yě měi tiān gěi mā ma dǎ diàn huà","Por ocupado que esté, llama a su mamá cada día.","哪怕 再 忙 他 也 每天 给 妈妈 打 电话"],["哪怕下雨，比赛也不会取消。","nǎ pà xià yǔ bǐ sài yě bú huì qǔ xiāo","Aunque llueva, el partido no se cancelará.","哪怕 下雨 比赛 也 不 会 取消"]],
+  yibiano: [["请留下电话，以便我们联系你。","qǐng liú xià diàn huà yǐ biàn wǒ men lián xì nǐ","Deja tu teléfono para que podamos contactarte.","请 留下 电话 以便 我们 联系 你"],["我提前出发，以便早点儿到。","wǒ tí qián chū fā yǐ biàn zǎo diǎnr dào","Salí antes para llegar temprano.","我 提前 出发 以便 早 点儿 到"]],
+  fanzheng: [["你别急，反正还有时间。","nǐ bié jí fǎn zhèng hái yǒu shí jiān","Tranquilo, de todas formas hay tiempo.","你 别 急 反正 还 有 时间"],["反正我也没事，我陪你去吧。","fǎn zhèng wǒ yě méi shì wǒ péi nǐ qù ba","De todas formas no tengo nada que hacer, te acompaño.","反正 我 也 没事 我 陪 你 去 吧"],["不管你信不信，反正我信了。","bù guǎn nǐ xìn bu xìn fǎn zhèng wǒ xìn le","Lo creas o no, yo sí lo creí.","不管 你 信 不 信 反正 我 信 了"]],
+  zongzhi: [["总之，我们要早点儿出发。","zǒng zhī wǒ men yào zǎo diǎnr chū fā","En resumen, tenemos que salir temprano.","总之 我们 要 早 点儿 出发"],["有苹果、香蕉、西瓜，总之水果很多。","yǒu píng guǒ xiāng jiāo xī guā zǒng zhī shuǐ guǒ hěn duō","Hay manzanas, bananas y sandía; en resumen, mucha fruta.","有 苹果 香蕉 西瓜 总之 水果 很 多"]],
+  nanguai: [["难怪他这么累，原来昨晚没睡。","nán guài tā zhè me lèi yuán lái zuó wǎn méi shuì","Con razón está tan cansado, no durmió anoche.","难怪 他 这么 累 原来 昨晚 没 睡"],["原来你学过中文，难怪说得这么好。","yuán lái nǐ xué guo zhōng wén nán guài shuō de zhè me hǎo","Así que estudiaste chino, con razón lo hablas tan bien.","原来 你 学 过 中文 难怪 说 得 这么 好"]],
+  hekuang: [["大人都搬不动，何况孩子呢？","dà rén dōu bān bu dòng hé kuàng hái zi ne","Ni un adulto puede moverlo, mucho menos un niño.","大人 都 搬 不 动 何况 孩子 呢"],["这么简单的题我都会，何况你呢？","zhè me jiǎn dān de tí wǒ dōu huì hé kuàng nǐ ne","Si hasta yo resuelvo algo tan fácil, con más razón tú.","这么 简单 的 题 我 都 会 何况 你 呢"]],
+  jibian: [["即便失败了，也不要放弃。","jí biàn shī bài le yě bú yào fàng qì","Aun si fracasas, no te rindas.","即便 失败 了 也 不 要 放弃"],["即便工作很忙，他也坚持锻炼。","jí biàn gōng zuò hěn máng tā yě jiān chí duàn liàn","Aunque el trabajo es intenso, sigue haciendo ejercicio.","即便 工作 很 忙 他 也 坚持 锻炼"]],
+  wulun: [["无论如何我都要完成。","wú lùn rú hé wǒ dōu yào wán chéng","Pase lo que pase, lo terminaré.","无论如何 我 都 要 完成"],["你无论如何也要来参加。","nǐ wú lùn rú hé yě yào lái cān jiā","Tienes que venir sí o sí.","你 无论如何 也 要 来 参加"]],
+  yiner: [["他改进了方法，从而提高了效率。","tā gǎi jìn le fāng fǎ cóng ér tí gāo le xiào lǜ","Mejoró el método y así aumentó la eficiencia.","他 改进 了 方法 从而 提高 了 效率"],["天气变化大，因而很多人感冒了。","tiān qì biàn huà dà yīn ér hěn duō rén gǎn mào le","El clima cambió mucho, por eso mucha gente se resfrió.","天气 变化 大 因而 很 多 人 感冒 了"]],
+  jiaru: [["假如明天下雨，我们就改天去。","jiǎ rú míng tiān xià yǔ wǒ men jiù gǎi tiān qù","Si mañana llueve, vamos otro día.","假如 明天 下雨 我们 就 改天 去"],["假如你是我，你会怎么做？","jiǎ rú nǐ shì wǒ nǐ huì zěn me zuò","Si fueras yo, ¿qué harías?","假如 你 是 我 你 会 怎么 做"]],
+  eryi: [["我只是开个玩笑而已。","wǒ zhǐ shì kāi ge wán xiào ér yǐ","Solo era una broma, nada más.","我 只是 开 个 玩笑 而已"],["这只是一个小问题罢了。","zhè zhǐ shì yí ge xiǎo wèn tí bà le","Esto es solo un problemita, nada más.","这 只是 一 个 小 问题 罢了"]],
+  zhisuoyi: [["我之所以学中文，是因为喜欢中国文化。","wǒ zhī suǒ yǐ xué zhōng wén shì yīn wèi xǐ huan zhōng guó wén huà","Estudio chino porque me gusta la cultura china.","我 之所以 学 中文 是 因为 喜欢 中国 文化"],["他之所以成功，是因为一直很努力。","tā zhī suǒ yǐ chéng gōng shì yīn wèi yì zhí hěn nǔ lì","Si tuvo éxito es porque siempre se esforzó.","他 之所以 成功 是 因为 一直 很 努力"]]
 };

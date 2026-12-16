@@ -1571,7 +1571,7 @@ async function zhCharsInto(el, w) {
     + (other && other.length ? `<div class="xs" style="margin-top:6px">Otras lecturas de ${esc(w.h)}: ${other.slice(0, 3).map(r => `<b>${esc(r[0])}</b> ${esc(r[1].split(';').slice(0, 2).join(';'))}`).join(' · ')}</div>` : '');
 }
 
-/* ===== GRAMÁTICA (HSK 1-4) ===== */
+/* ===== GRAMÁTICA (HSK 1-6) ===== */
 let gLv = 1, gSel = null, gQ = null;
 const gDone = id => !!(S.gram && S.gram[id] && S.gram[id].ok);
 async function gramExamples(p) {
@@ -1599,11 +1599,11 @@ function gramKeyIn(s, p) { const m = s.match(new RegExp(p[5])); if (!m) return n
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 async function rGram() {
   const el = $('#v-gramatica');
-  if (S.lang !== 'zh') { el.innerHTML = `<div class="head"><div class="sp"><div class="eyebrow">Inglés</div><h1>Gramática</h1></div></div><div class="card empty"><p class="mute">Por ahora las lecciones de gramática son de chino, HSK 1 a 4.</p><button class="btn pri" data-lang="zh">Ver la gramática de chino</button></div>`; return; }
+  if (S.lang !== 'zh') { el.innerHTML = `<div class="head"><div class="sp"><div class="eyebrow">Inglés</div><h1>Gramática</h1></div></div><div class="card empty"><p class="mute">Por ahora las lecciones de gramática son de chino, HSK 1 a 6.</p><button class="btn pri" data-lang="zh">Ver la gramática de chino</button></div>`; return; }
   try { await loadScript('grammar-zh.js'); } catch (e) { el.innerHTML = '<div class="card empty"><p class="mute">No pude cargar las lecciones. Revisa tu conexión.</p></div>'; return; }
   const G = window.GRAM || []; S.gram = S.gram || {};
   if (gSel) return rGramPoint(el, G.find(p => p[0] === gSel));
-  const lvls = [1, 2, 3, 4], cnt = l => G.filter(p => p[1] === l), doneN = l => cnt(l).filter(p => gDone(p[0])).length;
+  const lvls = [1, 2, 3, 4, 5, 6], cnt = l => G.filter(p => p[1] === l), doneN = l => cnt(l).filter(p => gDone(p[0])).length;
   const all = G.length, allDone = G.filter(p => gDone(p[0])).length;
   el.innerHTML = `<div class="head"><div class="sp"><div class="eyebrow">Chino · ${allDone} de ${all} lecciones</div><h1>Gramática</h1><p class="mute" style="margin:0">Cada lección tiene la estructura, ejemplos reales con audio y ejercicios para ordenar y completar.</p></div></div>
   <div class="subtabs" role="group" aria-label="Nivel">${lvls.map(l => `<button data-gl="${l}" aria-pressed="${l === gLv}">HSK ${l} <span class="tag" style="padding:1px 8px">${doneN(l)}/${cnt(l).length}</span></button>`).join('')}</div>
