@@ -904,10 +904,9 @@ function rPracticar() {
   $('#ptabs').onclick = e => { const b = e.target.closest('button'); if (b) { prTab = b.dataset.t; if (recState) recState.stop(); rPracticar(); } };
   ({ leer: pLeer, trazos: pTrazos, tonos: pTonos, hablar: pHablar, parejas: pParejas })[prTab]();
 }
+/* Practicar usa solo palabras que ya estudiaste (están en tu repaso), las más recientes primero */
 function practicePool(lang, n) {
-  const dw = dayWords(lang);
-  const rec = Object.keys(S.srs).filter(k => k.startsWith(lang + '|')).slice(-80).map(wordById).filter(Boolean);
-  const all = [...dw, ...rec], seen = new Set(), out = [];
+  const all = Object.keys(S.srs).filter(k => k.startsWith(lang + '|')).reverse().slice(0, 120).map(wordById).filter(Boolean), seen = new Set(), out = [];
   for (const w of all) if (!seen.has(w.h)) { seen.add(w.h); out.push(w); }
   return n ? out.slice(0, n) : out;
 }
@@ -976,14 +975,16 @@ function rdPop(t) {
 
 /* ----- Trazos ----- */
 let trChar = null, trWriter = null;
+const needStudy = (what) => `<div class="card empty"><div class="hz">学</div><h2 style="margin-top:12px">Primero estudia algunas palabras</h2><p class="mute">${what} usa solo palabras que ya estudiaste. En Aprender, escríbelas de memoria y pásalas a repaso; luego vuelve aquí.</p><button class="btn pri" data-go="aprender">Ir a Aprender</button></div>`;
 function pTrazos() {
   const el = $('#pbody');
-  const dw = dayWords('zh'); const chars = [...new Set(dw.flatMap(w => [...w.h].filter(isHan)))];
-  const recent = [...new Set(Object.keys(S.srs).filter(k => k.startsWith('zh|')).slice(-40).map(wordById).filter(Boolean).flatMap(w => [...w.h].filter(isHan)))].filter(c => !chars.includes(c));
+  const dw = dayWords('zh').filter(w => card(w.id)); const chars = [...new Set(dw.flatMap(w => [...w.h].filter(isHan)))];
+  const recent = [...new Set(practicePool('zh', 40).flatMap(w => [...w.h].filter(isHan)))].filter(c => !chars.includes(c));
+  if (!chars.length && !recent.length) { el.innerHTML = needStudy('Trazos'); return; }
   if (!trChar || ![...chars, ...recent].includes(trChar)) trChar = chars[0] || recent[0] || null;
   const wInfo = dw.find(w => w.h.includes(trChar)) || practicePool('zh').find(w => w.h.includes(trChar)) || null;
   el.innerHTML = `<p class="mute">Primero mira la animación, luego trázalo con guía y al final de memoria. Escribir a mano fija la forma del carácter.</p>
-  <h3>Caracteres del Día ${S.tracks.zh.day}</h3><div class="chips" id="ch1">${chars.map(c => `<button class="chip hz" aria-pressed="${c === trChar}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+  ${chars.length ? `<h3>De las palabras de hoy que ya estudiaste</h3>` : ''}<div class="chips" id="ch1">${chars.map(c => `<button class="chip hz" aria-pressed="${c === trChar}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>
   ${recent.length ? `<h3>Repaso reciente</h3><div class="chips" id="ch2">${recent.map(c => `<button class="chip hz" aria-pressed="${c === trChar}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
   <div class="grid2" style="margin-top:10px">
     <div class="card"><div class="box">${gridSVG()}<div class="hw" id="trhw"></div></div><p class="small mute" style="text-align:center;margin:10px 0 0" id="trinfo"></p></div>
@@ -1020,7 +1021,7 @@ function newTone() {
 function pTonos() {
   if (!tn) newTone();
   const el = $('#pbody');
-  if (!tn) { el.innerHTML = '<div class="card empty"><p class="mute">No hay palabras con pinyin en tu lista actual.</p></div>'; return; }
+  if (!tn) { el.innerHTML = needStudy('Tonos'); return; }
   const w = tn.w, chars = [...w.h].filter(isHan), fin = tn.k >= tn.syl.length;
   const acc = [1, 2, 3, 4, 5].map(t => { const a = S.tones[t] || [0, 0]; return [t, a[1] ? Math.round(100 * a[0] / a[1]) : null]; });
   el.innerHTML = `<p class="mute">Escucha la palabra y elige el tono de cada sílaba. Entrenar el oído es la base para pronunciar bien.</p>
@@ -1056,11 +1057,11 @@ function pickTone(t) {
 /* ----- Pronunciar ----- */
 let prW = 0, prFree = '';
 function pHablar() {
-  const L = S.lang, dw = dayWords(L); if (prW >= dw.length) prW = 0;
+  const L = S.lang, dw = practicePool(L, 15); if (prW >= dw.length) prW = 0;
   const w = dw[prW]; const target = prFree || (w ? w.h : '');
   $('#pbody').innerHTML = `<p class="mute">Escucha, repite en voz alta y mira qué entendió el reconocimiento de voz. Si te entiende, vas bien. ${L === 'zh' ? 'Los tonos van por color: 1 alto, 2 sube, 3 baja y sube, 4 cae.' : ''}</p>
   ${S.ai.geminiKey ? '' : `<div class="soft small" style="padding:10px 14px;margin-bottom:10px">${S.ai.groqKey ? 'Ahora reviso con Groq (Whisper): entiende tus palabras, pero no juzga cada tono.' : 'Sin clave de IA uso el reconocimiento de voz del navegador (Chrome o Edge).'} Para corrección sílaba por sílaba con tonos, agrega una clave gratis de Gemini. <button class="linkish" data-act="settings">Abrir Ajustes</button></div>`}
-  <div class="chips" id="prc">${dw.map((x, i) => `<button class="chip ${L === 'zh' ? 'hz' : ''}" style="${L === 'en' ? 'font-size:15px' : ''}" aria-pressed="${!prFree && i === prW}" data-i="${i}">${esc(x.h)}</button>`).join('')}</div>
+  ${dw.length ? '' : '<p class="small mute">Aún no has estudiado palabras. Pásalas a repaso en Aprender, o practica una frase propia abajo.</p>'}<div class="chips" id="prc">${dw.map((x, i) => `<button class="chip ${L === 'zh' ? 'hz' : ''}" style="${L === 'en' ? 'font-size:15px' : ''}" aria-pressed="${!prFree && i === prW}" data-i="${i}">${esc(x.h)}</button>`).join('')}</div>
   <div class="grid2">
     <div class="card flash">
       ${!prFree && w && L === 'zh' ? zhBlock(w.h, w.py, 'bigh', target.length > 6 ? 'font-size:clamp(28px,5.5vw,48px)' : '', 'bigpy') : `<div class="${L === 'zh' ? 'bigh hz' : 'bigen'}" style="${target.length > 6 ? 'font-size:clamp(28px,5.5vw,48px)' : ''}">${esc(target)}</div>`}
@@ -1162,7 +1163,7 @@ function newPairs() {
 function pParejas() {
   if (!pg || pg.lang !== S.lang) newPairs();
   const L = S.lang, el = $('#pbody'), best = S.best[L];
-  if (pg.items.length < 3) { el.innerHTML = '<div class="card empty"><p class="mute">Necesitas al menos 3 palabras en Aprender o en tu repaso para jugar.</p></div>'; return; }
+  if (pg.items.length < 3) { el.innerHTML = needStudy('Parejas (necesita al menos 3)'); return; }
   const fin = pg.done.size === pg.items.length, n = pg.items.length;
   const head = `<div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:10px"><p class="mute sp" style="margin:0">Toca una palabra y luego su significado. ${best ? 'Tu mejor tiempo: <b>' + best.toFixed(1) + ' s</b>.' : ''}</p><span class="tag">Ronda ${pg.round}</span><span class="tag ${pg.miss ? 'red' : ''}">${pg.miss} ${pg.miss === 1 ? 'error' : 'errores'}</span></div><div class="meter jade" style="margin-bottom:12px"><i style="width:${100 * pg.done.size / n}%"></i></div>`;
   if (fin) {
