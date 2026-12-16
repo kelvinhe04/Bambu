@@ -1175,8 +1175,10 @@ function pParejas() {
     return;
   }
   const cls = (s, i) => { const f = pg.flash; let c = 'pair'; if (pg.done.has(i)) c += ' gone'; if (pg.sel && pg.sel.s === s && pg.sel.i === i) c += ' sel'; if (f && f.ok && f.i === i) c += ' ok'; if (f && !f.ok && ((s === 'l' && f.l === i) || (s === 'r' && f.r === i))) c += ' bad shake'; return c; };
-  el.innerHTML = head + `<div class="pairs"><div class="col"><div class="eyebrow">${L === 'zh' ? 'Palabra' : 'Word'}</div>${pg.items.map((it, i) => `<button class="${cls('l', i)} ${L === 'zh' ? 'hz' : ''}" data-s="l" data-i="${i}" style="${L === 'zh' ? 'font-size:26px' : 'font-weight:800'}">${esc(it.h)}${pg.done.has(i) && L === 'zh' ? `<small style="display:block;font-size:13px;font-family:inherit">${esc(it.py)}</small>` : ''}</button>`).join('')}</div>
-    <div class="col"><div class="eyebrow">Significado</div>${pg.R.map(i => `<button class="${cls('r', i)}" data-s="r" data-i="${i}">${esc(pg.items[i].m)}</button>`).join('')}</div></div>
+  const lb = i => `<button class="${cls('l', i)} ${L === 'zh' ? 'hz' : ''}" data-s="l" data-i="${i}" style="${L === 'zh' ? 'font-size:26px' : 'font-weight:800'}">${esc(pg.items[i].h)}${pg.done.has(i) && L === 'zh' ? `<small style="display:block;font-size:13px;font-family:inherit;font-weight:500">${esc(pg.items[i].py)}</small>` : ''}</button>`;
+  const rb = i => `<button class="${cls('r', i)}" data-s="r" data-i="${i}">${esc(pg.items[i].m)}</button>`;
+  /* Una sola cuadrícula: cada fila tiene una palabra y un significado, todas del mismo alto */
+  el.innerHTML = head + `<div class="pairhead"><div class="eyebrow">${L === 'zh' ? 'Palabra' : 'Word'}</div><div class="eyebrow">Significado</div></div><div class="pairs">${pg.items.map((_, k) => lb(k) + rb(pg.R[k])).join('')}</div>
     ${L === 'zh' && !(aiReady() && !inClaude()) && pg.items.some(it => !(S.esm && S.esm[it.id])) ? '<p class="xs mute" style="margin-top:10px">Los significados salen en inglés. Con tu IA conectada en Ajustes salen en español.</p>' : ''}`;
   $$('.pair', el).forEach(b => b.onclick = () => {
     if (pg.flash) return;
