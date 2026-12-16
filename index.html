@@ -175,6 +175,14 @@ label{font-weight:700;font-size:14px;display:block;margin:12px 0 5px}
 .grades button[data-g="1"]{color:var(--red)}.grades button[data-g="4"]{color:var(--jade)}
 .grades button.sug{outline:3px solid var(--jade)}
 .grades button:disabled{opacity:.35;cursor:not-allowed;box-shadow:none}
+.rdtext{font-size:20px;line-height:2.1;margin-top:8px}
+.rdtext.hz{font-size:24px;line-height:2.3}
+.rdw{cursor:pointer;border-radius:6px;padding:0 1px}
+.rdw:hover{background:var(--card2)}
+.rdw.rdt{box-shadow:inset 0 -2px 0 var(--red)}
+.rdw.rdg{box-shadow:inset 0 -1px 0 var(--mute)}
+.rdw.on{background:color-mix(in srgb,var(--red) 18%,transparent)}
+.rdpop{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:var(--sh);animation:rise .2s ease}
 .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:460px}
 .opts button{font-size:30px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--card2)}
 .opts button.ok,.pair.ok{background:var(--jade)!important;color:#fff;border-color:var(--jade)!important}
