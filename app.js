@@ -55,18 +55,19 @@ let toastT;
 function toast(m, ms = 3200) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms); }
 
 /* ===== Datos ===== */
-function list(lang, level) { if (level === 'mia') return S.custom[lang] || []; return (window.WORDS && WORDS[lang] && WORDS[lang][level]) || []; }
+function list(lang, level) { if (level === 'mia') return S.custom[lang] || []; if (/^b\d-\d\d$/.test(level || '')) return (window.HSKBOOK && HSKBOOK.L[level]) || []; return (window.WORDS && WORDS[lang] && WORDS[lang][level]) || []; }
 function idOf(lang, level, i) { return lang + '|' + level + '|' + i; }
 function wordById(id) { const [lang, level, i] = id.split('|'); const r = list(lang, level)[+i]; return r && r[0] ? mk(lang, level, +i, r) : null; }
 function mk(lang, level, i, r) { const id = idOf(lang, level, i), ov = S.mean && S.mean[id]; return lang === 'zh' ? { id, lang, level, i, h: r[0], py: r[1] || '', m: ov || r[2] || '', s: r[3] || '', st: r[4] || '' } : { id, lang, level, i, h: r[0], py: '', m: ov || r[1] || '', s: r[2] || '', st: r[3] || '' }; }
-function maxDay(lang) { const t = S.tracks[lang]; return Math.max(1, Math.ceil(list(lang, t.level).filter(r => r && r[0]).length / t.per)); }
+function maxDay(lang) { const t = S.tracks[lang]; if (isBookLv(t.level)) return 1; return Math.max(1, Math.ceil(list(lang, t.level).filter(r => r && r[0]).length / t.per)); }
 function dayWords(lang, day) {
   const t = S.tracks[lang], L = list(lang, t.level), d = day || t.day;
+  if (lang === 'zh' && isBookLv(t.level)) return lessonWords(t.level);
   const out = []; if (t.level === 'mia') { const ok = L.map((r, i) => r && r[0] ? i : -1).filter(i => i >= 0); ok.slice((d - 1) * t.per, d * t.per).forEach(i => out.push(mk(lang, t.level, i, L[i]))); return out; }
   for (let i = (d - 1) * t.per; i < Math.min(L.length, d * t.per); i++) out.push(mk(lang, t.level, i, L[i]));
   return out;
 }
-function levelName(lang, lv) { return (LEVELS[lang].find(x => x[0] === lv) || [lv, lv])[1]; }
+function levelName(lang, lv) { if (isBookLv(lv)) return lessonName(lv); return (LEVELS[lang].find(x => x[0] === lv) || [lv, lv])[1]; }
 
 /* ===== Pinyin ===== */
 const MARKS = {'ā':['a',1],'á':['a',2],'ǎ':['a',3],'à':['a',4],'ē':['e',1],'é':['e',2],'ě':['e',3],'è':['e',4],'ī':['i',1],'í':['i',2],'ǐ':['i',3],'ì':['i',4],'ō':['o',1],'ó':['o',2],'ǒ':['o',3],'ò':['o',4],'ū':['u',1],'ú':['u',2],'ǔ':['u',3],'ù':['u',4],'ǖ':['v',1],'ǘ':['v',2],'ǚ':['v',3],'ǜ':['v',4],'ü':['v',0]};
@@ -533,6 +534,7 @@ const IC = {
   layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
   home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
   book: '<path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/>',
+  lib: '<path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11"/><path d="M9 8h5"/>',
   repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
   brush: '<path d="M18 3l3 3-9 9-3-3z"/><path d="M9 12c-3 0-5 2-5 5 0 1-1 2-2 2 2 2 7 2 9-1 1-2 0-4-2-6z"/>',
   spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
@@ -573,13 +575,13 @@ function applyTheme() {
 function cycleTheme() { S.theme = { auto: 'light', light: 'dark', dark: 'auto' }[S.theme] || 'auto'; save(); applyTheme(); render(); }
 
 /* ===== Navegación ===== */
-const NAV = [['hoy', 'Hoy', 'home'], ['aprender', 'Aprender', 'book'], ['repasar', 'Repasar', 'repeat'], ['practicar', 'Practicar', 'brush'], ['gramatica', 'Gramática', 'layers'], ['mias', 'Mis palabras', 'bookmark'], ['tutor', 'Tutor IA', 'spark'], ['examen', 'Exámenes', 'award'], ['progreso', 'Progreso', 'chart']];
+const NAV = [['hoy', 'Hoy', 'home'], ['aprender', 'Aprender', 'book'], ['repasar', 'Repasar', 'repeat'], ['practicar', 'Practicar', 'brush'], ['gramatica', 'Gramática', 'layers'], ['libro', 'Libro HSK', 'lib'], ['mias', 'Mis palabras', 'bookmark'], ['tutor', 'Tutor IA', 'spark'], ['examen', 'Exámenes', 'award'], ['progreso', 'Progreso', 'chart']];
 let view = 'hoy';
 function renderNav() {
   const due = dueIds(S.lang).length;
   const badge = v => v === 'repasar' && due ? `<span class="badge">${due > 99 ? '99+' : due}</span>` : '';
   $('#nav').innerHTML = NAV.map(([v, n, i]) => `<button data-v="${v}" aria-current="${v === view ? 'page' : 'false'}">${ic(i)}${n}${badge(v)}</button>`).join('');
-  const more = ['mias', 'tutor', 'examen', 'progreso'].includes(view);
+  const more = ['gramatica', 'libro', 'mias', 'tutor', 'examen', 'progreso'].includes(view);
   $('#tabbar').innerHTML = NAV.slice(0, 4).map(([v, n, i]) => `<button data-v="${v}" aria-current="${v === view ? 'page' : 'false'}">${ic(i)}${n}${badge(v)}</button>`).join('') + `<button data-v="mas" aria-current="${more ? 'page' : 'false'}">${ic('more')}Más</button>`;
   const st = streak();
   $('#sideStreak').innerHTML = `<span style="color:var(--red)">${ic('flame', 'width:26px;height:26px')}</span><div><b>${st}</b> <span class="small mute">${st === 1 ? 'día seguido' : 'días seguidos'}</span><div class="xs mute">Mejor racha: ${bestStreak()}</div></div>`;
@@ -600,7 +602,7 @@ document.addEventListener('click', e => {
 });
 function render() {
   renderNav();
-  ({ hoy: rHoy, aprender: rAprender, repasar: rRepasar, practicar: rPracticar, gramatica: rGram, mias: rMias, tutor: rTutor, examen: rExamen, progreso: rProgreso })[view]();
+  ({ hoy: rHoy, aprender: rAprender, repasar: rRepasar, practicar: rPracticar, gramatica: rGram, libro: rLibro, mias: rMias, tutor: rTutor, examen: rExamen, progreso: rProgreso })[view]();
   if (view === 'progreso') { const lc = leechCard(S.lang); if (lc) { $('#v-progreso').insertAdjacentHTML('beforeend', lc); $('#leechNow').onclick = () => { const now = Date.now(); Object.keys(S.srs).filter(k => k.startsWith(S.lang + '|') && isLeech(k)).forEach(k => { S.srs[k].d = Math.min(S.srs[k].d, now); }); save(); rv = null; go('repasar'); }; } }
 }
 function openMore() {
@@ -713,6 +715,7 @@ function rAprender() {
   $('#v-aprender').innerHTML = `
   <div class="head"><div class="sp"><div class="eyebrow">${esc(levelName(L, t.level))}</div><h1>Aprender · Día ${learnDay}</h1></div>
     <div class="row"><button class="btn sm" data-act="add">${ic('plus')}Agregar</button><button class="icon" id="dPrev" aria-label="Día anterior">${ic('left')}</button><button class="icon" id="dNext" aria-label="Día siguiente">${ic('right')}</button></div></div>
+  ${L === 'zh' ? bookBanner() : ''}
   ${(() => { const due = dueIds(L).length; return onToday && due >= Math.max(40, t.per * 2) ? `<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><p class="small" style="margin:0;flex:1;min-width:220px"><b>Tienes ${due} repasos pendientes.</b> Ponte al día antes de sumar palabras nuevas: cada palabra nueva trae más repasos en los próximos días y así no se te acumulan.</p><button class="btn sm pri" data-go="repasar">Ir a Repasar</button></div>` : ''; })()}
   <div class="sess"><span class="small mute">${got} de ${dw.length} en repaso${waiting ? ` · luego ${waiting} de tu lista` : ''}</span><div class="meter jade"><i style="width:${dw.length ? 100 * got / dw.length : 0}%"></i></div></div>
   <div class="words" id="wl">${dw.map((x, i) => `${extra.length && i === base.length ? `<div class="wsep"><b>Tus palabras de hoy</b><span class="small mute">De tu lista. Las del ${L === 'zh' ? 'HSK' : 'inglés'} de hoy ya están.</span></div>` : ''}<button class="w ${card(x.id) ? 'done' : ''} ${i === selW ? 'sel' : ''}" data-i="${i}">${L === 'zh' ? `${zhBlock(x.h, x.py, 'h', '', 'small')}` : `<div class="en">${esc(x.h)}</div>`}<div class="m">${esc(x.m)}</div></button>`).join('') || '<p class="mute">Esta lista está vacía. Elige otra en Ajustes.</p>'}</div>
@@ -740,6 +743,7 @@ function rAprender() {
       <div class="row" style="margin-top:16px">${card(w.id) ? `<span class="tag jade">${ic('check', 'width:14px;height:14px')} En tu repaso</span>` : `<button class="btn pri" id="toSrs">${ic('plus')}Aprendida: pasar a repaso</button><button class="btn" id="known">Ya la sabía</button>`}<span class="sp"></span><button class="btn ghost" id="nextW">Siguiente ${ic('right')}</button></div>
     </div>
   </div>` : ''}`;
+  bindBookBanner();
   $('#dPrev').onclick = () => { learnDay = Math.max(1, learnDay - 1); selW = 0; rAprender(); };
   $('#dNext').onclick = () => { learnDay = Math.min(maxDay(L), learnDay + 1); selW = 0; rAprender(); };
   $('#wl').onclick = e => { const b = e.target.closest('.w'); if (b) { selW = +b.dataset.i; rAprender(); const d = $('.detail'); if (d) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); speak(dw[selW].h, L); } };
@@ -1786,6 +1790,140 @@ async function zhCharsInto(el, w) {
     + (other && other.length ? `<div class="xs" style="margin-top:6px">Otras lecturas de ${esc(w.h)}: ${other.slice(0, 3).map(r => `<b>${esc(r[0])}</b> ${esc(r[1].split(';').slice(0, 2).join(';'))}`).join(' · ')}</div>` : '');
 }
 
+/* ===== LIBRO HSK (HSK Standard Course, por lección) ===== */
+const BK = () => window.HSKBOOK || { books: [], L: {} };
+function isBookLv(lv) { return typeof lv === 'string' && /^b\d-\d\d$/.test(lv); }
+function bookOf(key) { return BK().books.find(b => b[2].includes(key)) || null; }
+function lessonName(key) { const b = bookOf(key); return (b ? 'Libro ' + b[1] : 'Libro HSK') + ' · Lección ' + (+key.split('-')[1]); }
+const BJUNK = /^(surname|(old )?variant of|abbr\.|\(buscar|.*buscar en pleco)/i;
+function lessonWords(key) {
+  return list('zh', key).map((r, i) => {
+    if (!r || !r[0]) return null;
+    const tw = bundledTwin('zh', r[0]), w = tw && wordById(tw);
+    if (w) { if ((!w.m || BJUNK.test(w.m)) && r[2]) w.m = r[2]; w.bk = r; return w; }
+    const x = mk('zh', key, i, r); x.bk = r; return x;
+  }).filter(Boolean);
+}
+function fixBookMeanings(key) {
+  list('zh', key).forEach(r => { const tw = r && r[0] && bundledTwin('zh', r[0]); if (!tw || S.mean[tw]) return; const w = wordById(tw); if (w && (!w.m || BJUNK.test(w.m)) && r[2]) S.mean[tw] = r[2]; });
+  zhIdx = null;
+}
+function studyLesson(key) {
+  const t = S.tracks.zh;
+  if (!isBookLv(t.level)) S.bookBack = { level: t.level, day: t.day, per: t.per };
+  fixBookMeanings(key);
+  t.level = key; t.day = 1; t.per = list('zh', key).length || 10; S.lang = 'zh';
+  learnDay = null; selW = 0; save();
+  $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === 'zh'));
+  go('aprender');
+}
+function backToPlan() {
+  const t = S.tracks.zh, b = S.bookBack || { level: '1-3', day: 1, per: 70 };
+  t.level = b.level; t.day = b.day; t.per = b.per; delete S.bookBack; learnDay = null; selW = 0; save(); go('aprender');
+}
+function nextLesson(key) { const all = BK().books.flatMap(b => b[2]); return all[all.indexOf(key) + 1] || null; }
+function bookBanner() {
+  const t = S.tracks.zh; if (S.lang !== 'zh' || !isBookLv(t.level)) return '';
+  const ws = lessonWords(t.level), got = ws.filter(w => card(w.id)).length, nx = nextLesson(t.level), back = S.bookBack;
+  return `<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><p class="small" style="margin:0;flex:1;min-width:220px"><b>Estás estudiando ${esc(lessonName(t.level))}.</b> Llevas ${got} de ${ws.length} palabras.${got === ws.length && nx ? ' Ya terminaste esta lección.' : ''}</p>
+  <button class="btn sm" id="bkSee">Ver la lección</button>${got === ws.length && nx ? `<button class="btn sm pri" id="bkNext">Siguiente lección</button>` : ''}<button class="btn sm ghost" id="bkBack">Volver a ${esc(back ? levelName('zh', back.level) + ', día ' + back.day : 'tu plan')}</button></div>`;
+}
+function bindBookBanner() {
+  const t = S.tracks.zh, a = $('#bkSee'), n = $('#bkNext'), b = $('#bkBack');
+  if (a) a.onclick = () => { bkLes = t.level; bkSel = (bookOf(t.level) || [])[0] || bkSel; go('libro'); };
+  if (n) n.onclick = () => studyLesson(nextLesson(t.level));
+  if (b) b.onclick = backToPlan;
+}
+let bkSel = '1', bkLes = null, bkGramMap = null;
+function lessonGrammar() {
+  if (bkGramMap) return bkGramMap;
+  const G = window.GRAM || [], all = BK().books.flatMap(b => b[2]), map = {};
+  for (const p of G) {
+    const key = p[6]; if (!key) continue;
+    const hit = all.find(k => { const lv = +k[1]; return lv >= p[1] - 1 && lv <= p[1] + 1 && list('zh', k).some(r => r[0] === key || (key.length > 1 && r[0].includes(key))); });
+    if (hit) (map[hit] = map[hit] || []).push(p);
+  }
+  return (bkGramMap = map);
+}
+let bookRd = null;
+function bookRdStore() { if (!bookRd) { try { bookRd = JSON.parse(localStorage.getItem('bambu-book-rd')) || {}; } catch (e) { bookRd = {}; } } return bookRd; }
+function bookRdSave() { try { localStorage.setItem('bambu-book-rd', JSON.stringify(bookRd)); } catch (e) { toast('No pude guardar la lectura en este navegador (sin espacio).'); } }
+const BK_LEN = { 1: '120 a 180', 2: '180 a 260', 3: '280 a 380', 4: '400 a 550', 5: '550 a 750' };
+async function makeLessonReading(key, btn) {
+  const out = $('#rdOut'); out.innerHTML = `<div class="card">${SHIM}<p class="xs mute" style="margin-top:8px">Escribiendo una lectura nueva con las palabras de la lección. Puede tardar unos segundos.</p></div>`; if (btn) btn.disabled = true;
+  const lv = +key[1], words = list('zh', key).filter(r => r && r[0] && r[5] !== 'p').map(r => r[0]), names = list('zh', key).filter(r => r && r[5] === 'p').map(r => r[0]);
+  const gram = (lessonGrammar()[key] || []).map(p => p[3]);
+  const prompt = `Escribe una lectura ORIGINAL en chino simplificado para practicar la lección ${+key.split('-')[1]} de ${(bookOf(key) || [, 'HSK'])[1]} (nivel HSK ${lv}). No copies ni adaptes los textos del libro de texto: inventa una historia o situación nueva y natural. Largo total: ${BK_LEN[lv] || '300 a 400'} caracteres, en 2 a 5 párrafos. Usa de forma natural la mayor cantidad posible de estas palabras de la lección: ${words.join('、')}.${names.length ? ' Puedes usar estos nombres: ' + names.join('、') + '.' : ''}${gram.length ? ' Practica estas estructuras: ' + gram.join('; ') + '.' : ''} Para lo demás usa solo vocabulario de HSK ${lv} o más fácil.
+Responde SOLO con JSON válido, sin nada más, con esta forma:
+{"title":"标题","paras":[[{"zh":"他们|去|学校|。","py":"tā men|qù|xué xiào|。","es":"Ellos van a la escuela."}]],"q":[["pregunta de comprensión en chino","respuesta breve en chino"]]}
+Cada objeto es UNA oración. En "zh" separa las palabras con | (la puntuación es su propia palabra). En "py" pon el pinyin con tildes de cada palabra en el mismo orden, también separado con |, y dentro de cada palabra separa las sílabas con espacios. "es" es la traducción al español de esa oración. Pon 3 o 4 preguntas en "q".`;
+  try {
+    const j = parseJSONish(await ai([{ role: 'user', content: prompt }], 'Eres un autor de lecturas graduadas para estudiantes de chino. Escribes textos originales. Respondes solo con JSON válido.'));
+    const toks = [], es = [];
+    (j.paras || []).forEach((para, pi) => {
+      if (pi) toks.push({ w: '\n', py: '', m: '' });
+      (Array.isArray(para) ? para : [para]).forEach(s => {
+        if (!s || !s.zh) return;
+        const zw = String(s.zh).split('|').map(x => x.trim()).filter(Boolean), pw = String(s.py || '').split('|').map(x => x.trim());
+        const ok = pw.length === zw.length;
+        zw.forEach((w, i) => toks.push({ w, py: ok && isHan(w[0]) ? pw[i] : '', m: '' }));
+        if (s.es) es.push(String(s.es));
+      });
+      if (pi < (j.paras.length - 1)) es.push('\n');
+    });
+    if (!toks.filter(t => isHan(t.w[0])).length) throw new Error('La IA no devolvió el texto. Prueba otra vez.');
+    await loadDict(toks.map(t => t.w).join(''));
+    const lw = new Map(list('zh', key).map(r => [r[0], r]));
+    toks.forEach(t => { if (!isHan(t.w[0])) return; const r = lw.get(t.w), c = cedGet(t.w); if (!t.py) t.py = (r && r[1]) || (c && c[0][0]) || ''; t.m = (r && r[2]) || ''; if (!t.m && !bundledZh().get(t.w) && c) t.m = c[0][1].split(';').slice(0, 3).join(';'); });
+    rd = { lang: 'zh', topic: 'lesson:' + key, title: String(j.title || ''), toks, es: es.join(' ').replace(/ ?\n ?/g, '\n\n'), q: Array.isArray(j.q) ? j.q : [], words, py: true };
+    bookRdStore()[key] = rd; bookRdSave(); logAdd('a'); drawReading();
+  } catch (e) { out.innerHTML = `<div class="card">⚠ ${esc(e.message)}</div>`; }
+  finally { if (btn) btn.disabled = false; }
+}
+const BTYPE = { c: 'con caracteres ya vistos', x: 'fuera del temario HSK', p: 'nombre propio', s: 'vocabulario extra' };
+async function rLibro() {
+  const el = $('#v-libro');
+  if (S.lang !== 'zh') { el.innerHTML = `<div class="head"><div class="sp"><div class="eyebrow">Inglés</div><h1>Libro HSK</h1></div></div><div class="card empty"><p class="mute">El libro HSK es de chino. Cambia a chino para verlo.</p><button class="btn pri" data-lang="zh">Ver el libro HSK</button></div>`; return; }
+  if (!window.HSKBOOK) { try { await loadScript('hsk-book.js'); } catch (e) { el.innerHTML = '<div class="card empty"><p class="mute">No pude cargar el libro. Revisa tu conexión.</p></div>'; return; } }
+  try { await loadScript('grammar-zh.js'); } catch (e) {}
+  if (bkLes && list('zh', bkLes).length) return rLesson(el, bkLes);
+  const books = BK().books, b = books.find(x => x[0] === bkSel) || books[0];
+  const st = k => { const ws = lessonWords(k); return [ws.filter(w => card(w.id)).length, ws.length]; };
+  const tot = b[2].reduce((a, k) => { const [g, n] = st(k); return [a[0] + g, a[1] + n]; }, [0, 0]);
+  el.innerHTML = `<div class="head"><div class="sp"><div class="eyebrow">HSK Standard Course · palabras por lección</div><h1>Libro HSK</h1><p class="mute" style="margin:0">Estudia lección por lección junto a tu libro: las palabras nuevas, la gramática relacionada y una lectura original para practicar.</p></div></div>
+  <div class="subtabs" role="group" aria-label="Libro">${books.map(x => `<button data-bk="${x[0]}" aria-pressed="${x[0] === b[0]}">${esc(x[1])}</button>`).join('')}<button data-bk="6" aria-pressed="${bkSel === '6'}">HSK 6</button></div>
+  ${bkSel === '6' ? `<div class="card empty"><p class="mute">Todavía no tengo la lista por lección del libro HSK 6. Mientras tanto, puedes estudiar todas las palabras de HSK 6 en Aprender, eligiendo HSK 6 en Ajustes.</p></div>` : `
+  <div class="row small mute" style="margin:0 0 6px"><span class="sp">${tot[0]} de ${tot[1]} palabras en tu repaso</span></div><div class="meter jade" style="margin:0 0 16px"><i style="width:${(100 * tot[0] / Math.max(1, tot[1])).toFixed(1)}%"></i></div>
+  <div class="glist">${b[2].map(k => { const [g, n] = st(k), ws = list('zh', k).filter(r => r[5] !== 'p').slice(0, 5).map(r => r[0]).join('、'), gn = (lessonGrammar()[k] || []).length, cur = S.tracks.zh.level === k; return `<button class="gitem ${g === n ? 'done' : ''}" data-les="${k}"><span class="gn">${g === n ? ic('check') : +k.split('-')[1]}</span><span class="sp"><b>Lección ${+k.split('-')[1]}${cur ? ' · estudiando' : ''}</b><span class="gpat hz">${esc(ws)}…</span><span class="xs mute" style="display:block">${g} de ${n} palabras${gn ? ` · ${gn} ${gn === 1 ? 'punto' : 'puntos'} de gramática` : ''}</span></span>${ic('chev', 'opacity:.5')}</button>`; }).join('')}</div>`}`;
+  el.onclick = e => {
+    const x = e.target.closest('[data-bk]'); if (x) { bkSel = x.dataset.bk; rLibro(); return; }
+    const l = e.target.closest('[data-les]'); if (l) { bkLes = l.dataset.les; rLibro(); scrollTo(0, 0); }
+  };
+}
+function rLesson(el, key) {
+  const ws = lessonWords(key), got = ws.filter(w => card(w.id)).length, gram = lessonGrammar()[key] || [], cur = S.tracks.zh.level === key, nx = nextLesson(key);
+  const rows = ws.map((w, i) => { const r = w.bk; return `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line, rgba(127,127,127,.18));gap:10px;align-items:center"><button class="icon" data-say="${i}" aria-label="Escuchar" style="width:36px;height:36px">${ic('vol')}</button><span class="hz" style="font-size:22px;min-width:3.2em">${esc(w.h)}</span><span class="sp"><span>${pyHTML(w.py || r[1])}</span><span class="small" style="display:block">${esc(r[2] || w.m)}${r[6] ? ` <span class="xs mute">${esc(r[6])}</span>` : ''}</span>${BTYPE[r[5]] ? `<span class="xs mute">${BTYPE[r[5]]}</span>` : ''}</span>${card(w.id) ? `<span class="tag jade">${ic('check', 'width:14px;height:14px')} En repaso</span>` : '<span class="tag">Nueva</span>'}</div>`; }).join('');
+  el.innerHTML = `<div class="head"><button class="icon" id="bkUp" aria-label="Volver a las lecciones">${ic('back')}</button><div class="sp"><div class="eyebrow">${esc((bookOf(key) || [, 'HSK'])[1])}</div><h1>Lección ${+key.split('-')[1]}</h1></div></div>
+  <div class="card"><div class="row small mute"><span class="sp">${got} de ${ws.length} palabras en tu repaso</span></div><div class="meter jade" style="margin:6px 0 12px"><i style="width:${(100 * got / Math.max(1, ws.length)).toFixed(1)}%"></i></div>
+  <div class="row" style="flex-wrap:wrap"><button class="btn pri" id="bkStudy">${ic('book')}${cur ? 'Seguir en Aprender' : got === ws.length ? 'Repasar en Aprender' : 'Estudiar en Aprender'}</button>${nx ? `<button class="btn" id="bkNx">Lección siguiente</button>` : ''}</div>
+  <p class="xs mute" style="margin:8px 0 0">En Aprender las escribes de memoria, igual que tus palabras del día. Las que ya estaban en tu repaso no se repiten.</p></div>
+  ${gram.length ? `<div class="eyebrow" style="margin-top:18px">Gramática relacionada</div><div class="glist">${gram.map(p => `<button class="gitem ${gDone(p[0]) ? 'done' : ''}" data-gp="${p[0]}"><span class="gn">${gDone(p[0]) ? ic('check') : 'HSK ' + p[1]}</span><span class="sp"><b>${esc(p[2])}</b><span class="gpat hz">${esc(p[3])}</span></span>${ic('chev', 'opacity:.5')}</button>`).join('')}</div>` : ''}
+  <div class="eyebrow" style="margin-top:18px">Lectura de la lección</div>
+  <div class="card"><p class="small mute" style="margin:0 0 10px">Un texto nuevo y largo, escrito para ti con las palabras y la gramática de esta lección (no es el texto del libro). Toca cualquier palabra para ver su pinyin y significado.</p><button class="btn pri" id="bkRd">${ic('spark')}${bookRdStore()[key] ? 'Escribir otra lectura' : 'Crear la lectura'}</button></div>
+  <div id="rdOut"></div>
+  <div class="eyebrow" style="margin-top:18px">Palabras de la lección (${ws.length})</div>
+  <div class="card">${rows}</div>`;
+  el.onclick = e => {
+    const s = e.target.closest('[data-say]'); if (s) { speak(ws[+s.dataset.say].h, 'zh'); return; }
+    const g = e.target.closest('[data-gp]'); if (g) { gSel = g.dataset.gp; gQ = null; go('gramatica'); return; }
+  };
+  $('#bkUp').onclick = () => { bkLes = null; rLibro(); };
+  $('#bkStudy').onclick = () => studyLesson(key);
+  const n = $('#bkNx'); if (n) n.onclick = () => { bkLes = nx; bkSel = (bookOf(nx) || [])[0] || bkSel; rLibro(); scrollTo(0, 0); };
+  $('#bkRd').onclick = e => makeLessonReading(key, e.currentTarget);
+  const saved = bookRdStore()[key]; if (saved) { rd = saved; drawReading(); }
+}
+
 /* ===== GRAMÁTICA (HSK 1-6) ===== */
 let gLv = 1, gSel = null, gQ = null;
 const gDone = id => !!(S.gram && S.gram[id] && S.gram[id].ok);
@@ -1897,7 +2035,7 @@ function gramQuiz(p) {
 /* ===== AJUSTES ===== */
 function openSettings(focus) {
   const z = S.tracks.zh, e = S.tracks.en, a = S.ai;
-  const lvOpts = (l, cur) => LEVELS[l].map(([k, n]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const lvOpts = (l, cur) => (isBookLv(cur) ? `<option value="${cur}" selected>${esc(levelName(l, cur))}</option>` : '') + LEVELS[l].map(([k, n]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
   $('#dlgin').innerHTML = `<div class="row"><h2 class="sp">${S.setup ? 'Ajustes' : 'Bienvenido a Bambú'}</h2><button class="icon" id="sx" aria-label="Cerrar">${ic('x')}</button></div>
   ${S.setup ? '' : '<p class="mute">Elige tu nivel y cuántas palabras nuevas quieres al día. Puedes cambiarlo cuando quieras.</p>'}
   <h3 style="margin-top:12px">Chino</h3>

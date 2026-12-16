@@ -175,7 +175,8 @@ label{font-weight:700;font-size:14px;display:block;margin:12px 0 5px}
 .grades button[data-g="1"]{color:var(--red)}.grades button[data-g="4"]{color:var(--jade)}
 .grades button.sug{outline:3px solid var(--jade)}
 .grades button:disabled{opacity:.35;cursor:not-allowed;box-shadow:none}
-.rdtext{font-size:20px;line-height:2.1;margin-top:8px}
+.rdtext{font-size:20px;line-height:2.1;margin-top:8px;white-space:pre-line}
+#rdTr{white-space:pre-line}
 .rdtext.hz{font-size:24px;line-height:2.3}
 .rdw{cursor:pointer;border-radius:6px;padding:0 1px}
 .rdw:hover{background:var(--card2)}
@@ -537,6 +538,7 @@ dialog .in{padding:24px;max-height:88vh;max-height:88dvh}
       <section id="v-repasar" hidden></section>
       <section id="v-practicar" hidden></section>
       <section id="v-gramatica" hidden></section>
+      <section id="v-libro" hidden></section>
       <section id="v-mias" hidden></section>
       <section id="v-tutor" hidden></section>
       <section id="v-examen" hidden></section>
@@ -548,6 +550,7 @@ dialog .in{padding:24px;max-height:88vh;max-height:88dvh}
 <dialog id="dlg"><div class="in" id="dlgin"></div></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="words.js"></script>
+<script src="hsk-book.js"></script>
 <script src="hanzi-writer.min.js"></script>
 <script src="firebase-config.js"></script>
 <script src="app.js"></script>

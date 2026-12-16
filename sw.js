@@ -1,6 +1,6 @@
 /* Bambú: guarda la app para usarla sin internet (la IA sí necesita conexión, salvo Ollama local) */
-const CACHE = 'ritmo-v23';
-const CORE = ['./', 'index.html', 'app.js', 'words.js', 'hanzi-writer.min.js', 'icon.svg', 'manifest.webmanifest'];
+const CACHE = 'ritmo-v24';
+const CORE = ['./', 'index.html', 'app.js', 'words.js', 'hsk-book.js', 'hanzi-writer.min.js', 'icon.svg', 'manifest.webmanifest'];
 // Datos grandes que casi no cambian: primero desde la caché. El resto (página y código): primero desde internet.
 const DATA = /\/(dict-zh-|strokes-|ex-|aud-zh|grammar-zh|hanzi-writer|fb-)/;
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
