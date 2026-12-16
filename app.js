@@ -17,7 +17,7 @@ const DEF = {
   tracks: { zh: { on: true, level: '1-3', day: 1, per: 70 }, en: { on: true, level: 'NAWL', day: 1, per: 15 } },
   exam: { zh: 'HSK 4', en: 'TOEFL iBT' },
   srs: {}, notes: {}, mn: {}, mean: {}, log: {}, custom: { zh: [], en: [] }, myPer: 5, myToday: {}, tones: {}, best: {}, gram: {}, theme: 'auto', cele: '',
-  ai: { provider: 'groq', ollamaUrl: 'http://localhost:11434', ollamaModel: 'qwen2.5:7b', groqKey: '', groqModel: 'llama-3.3-70b-versatile', geminiKey: '', geminiModel: 'gemini-2.5-flash' },
+  ai: { provider: 'groq', ollamaUrl: 'http://localhost:11434', ollamaModel: 'qwen2.5:7b', groqKey: '', groqModel: 'openai/gpt-oss-120b', geminiKey: '', geminiModel: 'gemini-2.5-flash' },
   voice: { rate: 0.9, engine: 'auto', zhV: '', enV: '', gVoice: 'Kore', gModel: 'gemini-2.5-flash-preview-tts' }, t: 0
 };
 let S;
@@ -25,6 +25,9 @@ try { S = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { S = null;
 S = Object.assign(structuredClone(DEF), S || {});
 for (const k of ['tracks','ai','voice','exam','custom','tones','best','mn','mean']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
 S.tracks.zh = Object.assign({}, DEF.tracks.zh, S.tracks.zh); S.tracks.en = Object.assign({}, DEF.tracks.en, S.tracks.en);
+/* Groq apagó Llama 3.x, Llama 4, Qwen3 y Kimi en 2026: pasar al modelo actual */
+const GROQ_DEF = 'openai/gpt-oss-120b', GROQ_OLD = /^(llama-3|llama3-|mixtral|gemma|deepseek|meta-llama\/llama-4|qwen\/qwen3-32b|qwen\/qwen3\.6|moonshotai\/kimi-k2-instruct|groq\/compound)/i;
+if (!S.ai.groqModel || GROQ_OLD.test(S.ai.groqModel)) S.ai.groqModel = GROQ_DEF;
 /* Paso 0: empezar por el repaso de HSK 1-3 si aún no se empezó HSK 4 */
 if (!S.m13) { const z0 = S.tracks.zh; if (z0.level === '4' && z0.day === 1 && !Object.keys(S.srs || {}).some(k => k.startsWith('zh|4|'))) { z0.level = '1-3'; z0.per = 70; } S.m13 = 1; }
 /* Inglés: empezar por la lista académica NAWL si aún no se empezó B2 */
@@ -365,14 +368,27 @@ function sysPrompt() {
     'En chino usa siempre caracteres simplificados, pinyin con marcas de tono y traducción al español y al inglés. ' +
     'En inglés da definiciones en inglés claro y luego en español. No uses tablas. Usa listas cortas.';
 }
+const GROQ_PREF = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+async function groqModels(key) {
+  if (!key) return [];
+  try { const r = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: 'Bearer ' + key } }); if (!r.ok) return [];
+    const j = await r.json(); return (j.data || []).filter(m => m.active !== false && !/whisper|tts|guard|safeguard|orpheus|playai|prompt-guard/i.test(m.id)).map(m => m.id).sort((x, y) => (GROQ_PREF.indexOf(x) + 1 || 99) - (GROQ_PREF.indexOf(y) + 1 || 99)); }
+  catch (e) { return []; }
+}
+async function groqPickModel(key, cur) { const ms = await groqModels(key); return ms.find(m => m !== cur) || null; }
 function aiReady() { const a = S.ai; return a.provider === 'ollama' ? !!a.ollamaUrl : a.provider === 'groq' ? !!a.groqKey : !!a.geminiKey; }
 async function ai(messages, system) {
   const a = S.ai; system = system || sysPrompt();
   if (!aiReady()) { openSettings('ia'); throw new Error('Configura tu IA gratis en Ajustes.'); }
-  const viaGroq = async () => {
-    const r = await fetchRetry('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + a.groqKey }, body: JSON.stringify({ model: a.groqModel || 'llama-3.3-70b-versatile', temperature: 0.7, messages: [{ role: 'system', content: system }, ...messages] }) });
+  const viaGroq = async (retry = true) => {
+    const r = await fetchRetry('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + a.groqKey }, body: JSON.stringify({ model: a.groqModel || GROQ_DEF, temperature: 0.7, messages: [{ role: 'system', content: system }, ...messages] }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw BUSY(r.status) ? Object.assign(new Error(busyMsg('Groq')), { busy: true }) : new Error(r.status === 401 ? 'La clave de Groq no es válida. Revísala en Ajustes.' : (j.error && j.error.message) || 'Groq ' + r.status);
+    const msg = (j.error && j.error.message) || '';
+    if (!r.ok && retry && (r.status === 404 || /model|decommission/i.test(msg)) && r.status !== 401) {
+      const m = await groqPickModel(a.groqKey, a.groqModel);
+      if (m && m !== a.groqModel) { a.groqModel = m; save(); return viaGroq(false); }
+    }
+    if (!r.ok) throw BUSY(r.status) ? Object.assign(new Error(busyMsg('Groq')), { busy: true }) : new Error(r.status === 401 ? 'La clave de Groq no es válida. Revísala en Ajustes.' : msg || 'Groq ' + r.status);
     return j.choices[0].message.content;
   };
   const viaGemini = async () => {
@@ -1701,7 +1717,7 @@ function openSettings(focus) {
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
   <details class="about" style="margin-top:16px"><summary>Acerca de Bambú y créditos</summary><p class="xs mute" style="margin-top:8px">Tu progreso y tus claves se guardan solo en este navegador. Listas: tus planes de estudio de chino (HSK 3.0) e inglés, y NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips). Diccionario: CC-CEDICT (CC BY-SA 4.0, MDBG). Trazos: Make Me a Hanzi y hanzi-writer (Arphic Public License, LGPL y MIT). Ejemplos HSK con audio: hsk-sentences-audio (CC BY-SA 4.0). Grabaciones de palabras chinas: Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez). Audio de palabras inglesas: Free Dictionary API.</p></details>
   <div class="row" style="margin-top:18px"><button class="btn pri" id="ssave">Guardar</button></div>`;
-  const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.groqModel)}"><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys.</p>`
+  const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" list="smlist" value="${esc(a.groqModel)}"><datalist id="smlist">${GROQ_PREF.map(m => `<option value="${m}">`).join('')}</datalist><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys. Si un modelo deja de existir, Bambú elige solo otro de tu cuenta.</p>`
     : p === 'gemini' ? `<label for="sk">Clave de Gemini</label><input type="password" id="sk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.geminiModel)}"><p class="small mute">Crea tu clave gratis en aistudio.google.com → Get API key.</p>`
     : `<label for="sk">Dirección de Ollama</label><input type="text" id="sk" value="${esc(a.ollamaUrl)}"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.ollamaModel)}"><p class="small mute">Instala Ollama, ejecuta <span class="kbd">ollama pull qwen2.5:7b</span> y permite el navegador con <span class="kbd">OLLAMA_ORIGINS=*</span> (ver README). Solo funciona en tu propia computadora.</p>`; };
   pf(); $('#sap').onchange = () => { pf(); keep(); };
@@ -1715,7 +1731,7 @@ function openSettings(focus) {
   $('#svte').onclick = () => { collectV(); speak('Nice to meet you. Let\'s practice together.', 'en'); };
   const collect = () => {
     const p = $('#sap').value; a.provider = p;
-    if (p === 'groq') { a.groqKey = $('#sk').value.trim(); a.groqModel = $('#sm').value.trim() || DEF.ai.groqModel; }
+    if (p === 'groq') { a.groqKey = $('#sk').value.trim(); a.groqModel = $('#sm').value.trim() || DEF.ai.groqModel; if (GROQ_OLD.test(a.groqModel)) a.groqModel = GROQ_DEF; }
     else if (p === 'gemini') { a.geminiKey = $('#sk').value.trim(); a.geminiModel = $('#sm').value.trim() || DEF.ai.geminiModel; }
     else { a.ollamaUrl = $('#sk').value.trim() || DEF.ai.ollamaUrl; a.ollamaModel = $('#sm').value.trim() || DEF.ai.ollamaModel; }
   };
