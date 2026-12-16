@@ -16,7 +16,7 @@ const DEF = {
   v: 1, setup: false, lang: 'zh',
   tracks: { zh: { on: true, level: '1-3', day: 1, per: 70 }, en: { on: true, level: 'NAWL', day: 1, per: 15 } },
   exam: { zh: 'HSK 4', en: 'TOEFL iBT' },
-  srs: {}, notes: {}, mn: {}, mean: {}, log: {}, custom: { zh: [], en: [] }, myPer: 5, myToday: {}, tones: {}, best: {}, gram: {}, theme: 'auto', cele: '',
+  srs: {}, notes: {}, mn: {}, mean: {}, log: {}, custom: { zh: [], en: [] }, myPer: 5, myToday: {}, tones: {}, best: {}, gram: {}, theme: 'auto', cele: '', recall: true,
   ai: { provider: 'groq', ollamaUrl: 'http://localhost:11434', ollamaModel: 'qwen2.5:7b', groqKey: '', groqModel: 'openai/gpt-oss-120b', geminiKey: '', geminiModel: 'gemini-2.5-flash' },
   voice: { rate: 0.9, engine: 'auto', zhV: '', enV: '', gVoice: 'Kore', gModel: 'gemini-2.5-flash-preview-tts' }, t: 0
 };
@@ -87,7 +87,90 @@ function normPyInput(s) {
   let out = ''; for (const w of s.split(/[\s']+/).filter(Boolean)) { const i = sylInfo(w); const hasMark = [...w].some(c => MARKS[c] && MARKS[c][1]); out += hasMark ? i.base.replace(/[^a-zv]/g,'') + (i.tone === 5 ? '' : i.tone) : w.replace(/[^a-zv0-9]/g, ''); }
   return out.replace(/5/g, '');
 }
-const isHan = c => /[\u4e00-\u9fff]/.test(c);
+const isHan = c => /[一-鿿]/.test(c);
+
+/* ===== Recordar escribiendo (recuerdo activo, como Anki "type in the answer" y Skritter) ===== */
+const deacc = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
+function lev(a, b) { const m = a.length, n = b.length; if (Math.abs(m - n) > 2) return 9; const d = Array.from({ length: m + 1 }, (_, i) => [i]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; }
+const normEn = s => String(s || '').toLowerCase().replace(/[’`]/g, "'").replace(/\(.*?\)/g, ' ').replace(/[.!?¡¿"]+/g, ' ').replace(/^\s*to\s+/, '').replace(/\s+/g, ' ').trim();
+/* Pinyin a letras + tonos, con tildes o números, con o sin espacios: bāngzhù = bang1 zhu4 */
+function pyParts(s) { let base = '', tones = ''; for (const ch of String(s).toLowerCase().replace(/u:/g, 'v')) { const m = MARKS[ch]; if (m) { base += m[0]; if (m[1]) tones += m[1]; } else if (/[1-4]/.test(ch)) tones += ch; else if (/[a-zv]/.test(ch)) base += ch; } return { base, tones }; }
+/* La palabra: 'ok', 'casi' (pinyin sin los tonos justos, o una letra mal en inglés) o 'no' */
+function checkWord(w, a) {
+  a = String(a || '').trim(); if (!a) return 'no';
+  if (w.lang === 'zh') {
+    const han = a.replace(/[^一-鿿]/g, '');
+    if (han) return han === String(w.h).replace(/[^一-鿿]/g, '') ? 'ok' : 'no';
+    const want = pyParts(w.py || ''), got = pyParts(a); if (!want.base) return 'no';
+    if (got.base !== want.base) return 'no';
+    return got.tones === want.tones ? 'ok' : 'casi';
+  }
+  const x = normEn(a), opts = String(w.h).split(/\s*[\/,;]\s*/).map(normEn).filter(Boolean);
+  if (opts.includes(x)) return 'ok';
+  return x.length >= 5 && opts.some(o => lev(o, x) === 1) ? 'casi' : 'no';
+}
+const MSTOP = new Set(['el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'lo', 'de', 'del', 'a', 'an', 'the', 'to', 'se', 'sth', 'sb', 'algo', 'alguien', 'etc', 'something', 'someone']);
+const normM = s => deacc(s).toLowerCase().replace(/\(.*?\)|（.*?）|\[.*?\]/g, ' ').replace(/[^a-z0-9\s'-]/g, ' ').split(/\s+/).filter(t => t && !MSTOP.has(t)).join(' ');
+function meanParts(w) {
+  let src = String(w.m || '');
+  if (w.lang === 'zh') { const c = cedGet(w.h); if (c) src += ';' + c.map(r => r[1]).join(';'); }
+  return [...new Set(src.split(/[;,\/|、，；]|\s+o\s+|\s+or\s+/).map(normM).filter(Boolean))];
+}
+/* El significado: 'ok' si coincide con alguno (español o inglés); si no, 'duda' y tú decides */
+function checkMeaning(w, a) {
+  const x = normM(a); if (!x) return 'duda';
+  for (const p of meanParts(w)) {
+    if (p === x) return 'ok';
+    if (x.length >= 4 && (' ' + p + ' ').includes(' ' + x + ' ')) return 'ok';
+    if (p.length >= 4 && (' ' + x + ' ').includes(' ' + p + ' ')) return 'ok';
+    if (x.length >= 5 && lev(p, x) === 1) return 'ok';
+  }
+  return 'duda';
+}
+const recallOn = () => S.recall !== false;
+const rcDone = {};
+function recallDlg(w, done) {
+  const L = w.lang, noMean = () => /buscar en pleco/i.test(w.m) && !cedGet(w.h);
+  let step = 'word', res = null, typed = '', fails = 0;
+  if (L === 'zh') loadDict(w.h).catch(() => {});
+  const finish = () => { rcDone[w.id] = true; $('#dlg').close(); done(fails > 0); };
+  const ansW = () => L === 'zh' ? zhBlock(w.h, w.py, '', 'font-size:48px;line-height:1.1;text-align:center', '', 'font-size:22px;text-align:center') : `<div style="font-size:30px;font-weight:800;text-align:center">${esc(w.h)}</div>`;
+  const draw = () => {
+    const isW = step === 'word', two = !noMean();
+    const title = isW ? (L === 'zh' ? 'Escribe la palabra sin verla' : 'Escribe la palabra en inglés') : 'Escribe qué significa';
+    let body = '';
+    if (isW) body = `<p style="font-size:22px;font-weight:700;margin:14px 0 6px;text-align:center">${esc(w.m)}</p>${w.s ? ctxHTML(w, 'cloze') + (w.st ? `<p class="small mute" style="text-align:center;margin:4px 0 0">${esc(w.st)}</p>` : '') : ''}`;
+    else body = (L === 'zh' ? `<div class="bigh hz" style="text-align:center">${esc(w.h)}</div>` : `<div class="bigen" style="text-align:center;margin:18px 0 8px">${esc(w.h)}</div>`);
+    let fb = '', btns = '';
+    if (!res) {
+      body += `<input type="text" id="rcIn" autocomplete="off" autocapitalize="off" spellcheck="false" style="text-align:center;font-size:20px;margin-top:12px" placeholder="${isW ? (L === 'zh' ? '汉字 o pinyin con tonos: ban4 o bàn' : 'English') : 'En español o en inglés'}">`;
+      btns = `<button class="btn" id="rcHint">${ic('vol')}${isW ? 'Pista: escuchar' : 'Escuchar'}</button><span class="sp"></span><button class="btn pri" id="rcGo">Comprobar</button>`;
+    } else if (isW) {
+      fb = `<p style="text-align:center;margin:12px 0 4px"><b style="color:${res === 'no' ? 'var(--bad)' : 'var(--jade)'}">${res === 'ok' ? '¡Bien!' : res === 'casi' ? (L === 'zh' ? 'Casi: revisa los tonos.' : 'Casi: revisa cómo se escribe.') : 'No era esa.'}</b> <span class="mute">Escribiste: ${esc(typed)}</span></p>${ansW()}`;
+      btns = res === 'no' ? `<span class="sp"></span><button class="btn pri" id="rcAgain">Intentar otra vez</button>` : `<span class="sp"></span><button class="btn pri" id="rcNext">${two ? 'Seguir: el significado' : 'Listo'}</button>`;
+    } else {
+      fb = `<p style="text-align:center;margin:12px 0 4px">${res === 'ok' ? '<b style="color:var(--jade)">¡Bien!</b> ' : ''}<span class="mute">Escribiste: ${esc(typed)}</span></p><p style="text-align:center;font-size:19px;font-weight:600;margin:4px 0">${esc(w.m)}</p>`;
+      btns = res === 'ok' ? `<span class="sp"></span><button class="btn pri" id="rcNext">Listo</button>` : `<p class="small mute" style="width:100%;text-align:center;margin:0 0 6px">¿Lo sabías? Decide tú, con honestidad.</p><button class="btn" id="rcNo">No lo sabía</button><span class="sp"></span><button class="btn pri" id="rcYes">Lo sabía</button>`;
+    }
+    $('#dlgin').innerHTML = `<div class="row"><div class="sp"><span class="tag red">${two ? (isW ? '1 de 2' : '2 de 2') + ' · ' : ''}${title}</span></div><button class="icon" id="rcx" aria-label="Cerrar">${ic('x')}</button></div>${body}${fb}<div class="row" style="margin-top:14px;flex-wrap:wrap">${btns}</div>${fails ? `<p class="xs mute" style="text-align:center;margin-top:8px">Llevas ${fails} ${fails === 1 ? 'fallo' : 'fallos'}: volverá pronto en tus repasos.</p>` : ''}`;
+    $('#rcx').onclick = () => $('#dlg').close();
+    const inp = $('#rcIn'); if (inp) { inp.focus(); inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('#rcGo').click(); } }; }
+    const h = $('#rcHint'); if (h) h.onclick = () => speak(w.h, L);
+    const go = $('#rcGo'); if (go) go.onclick = () => {
+      typed = $('#rcIn').value.trim(); if (!typed) { toast(isW ? 'Escribe la palabra primero.' : 'Escribe lo que crees que significa.'); return; }
+      if (isW) { res = checkWord(w, typed); if (res === 'no') fails++; else speak(w.h, L); } else res = checkMeaning(w, typed);
+      draw();
+    };
+    const ag = $('#rcAgain'); if (ag) ag.onclick = () => { res = null; draw(); };
+    const nx = $('#rcNext'); if (nx) nx.onclick = () => { if (isW && two) { step = 'mean'; res = null; draw(); } else finish(); };
+    const y = $('#rcYes'); if (y) y.onclick = finish;
+    const n = $('#rcNo'); if (n) n.onclick = () => { fails++; res = null; draw(); };
+    const prim = $('#rcNext') || $('#rcAgain') || $('#rcYes'); if (prim) { prim.focus(); }
+  };
+  draw();
+  if (!$('#dlg').open) $('#dlg').showModal();
+  const i0 = $('#rcIn'); if (i0) i0.focus();
+}
 
 /* ===== Repetición espaciada (estilo SM-2 con pasos de aprendizaje) ===== */
 function card(id) { return S.srs[id]; }
@@ -639,6 +722,7 @@ function rAprender() {
       <div class="row" style="margin-top:8px"><button class="btn sm" id="aiFix">${ic('spark')}Corregir mi oración</button></div>
       <div class="ai" id="aiFixOut"></div>
       ${L === 'zh' && [...w.h].some(isHan) ? `<div class="wrstep" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)"><div class="eyebrow">${ic('brush', 'width:16px;height:16px;vertical-align:-3px')} Escríbela</div><p class="small mute" id="lwinfo" style="margin:4px 0 8px">${lwDone[w.id] ? '¡Hecho! Ya la escribiste de memoria. Puedes repetir si quieres.' : 'Primero calca cada carácter con la guía y luego escríbelo de memoria. Así se fija la forma.'}</p><div class="box" id="lbox" hidden>${gridSVG()}<div class="hw" id="lhw"></div></div><div class="row" style="justify-content:center;margin-top:8px"><button class="btn sm ${lwDone[w.id] ? '' : 'pri'}" id="lwGo">${ic('brush')}${lwDone[w.id] ? 'Repetir' : 'Empezar a escribir'}</button>${lwDone[w.id] ? '' : '<button class="btn sm ghost" id="lwSkip">Saltar</button>'}</div></div>` : ''}
+      ${recallOn() && !card(w.id) && !rcDone[w.id] ? `<p class="small mute" style="margin:16px 0 0">${ic('pen', 'width:14px;height:14px;vertical-align:-2px')} Antes de pasar, la escribirás de memoria y dirás qué significa.</p>` : ''}
       <div class="row" style="margin-top:16px">${card(w.id) ? `<span class="tag jade">${ic('check', 'width:14px;height:14px')} En tu repaso</span>` : `<button class="btn pri" id="toSrs">${ic('plus')}Aprendida: pasar a repaso</button><button class="btn" id="known">Ya la sabía</button>`}<span class="sp"></span><button class="btn ghost" id="nextW">Siguiente ${ic('right')}</button></div>
     </div>
   </div>` : ''}`;
@@ -656,9 +740,10 @@ function rAprender() {
   $('#aiMn').onclick = e => aiInto($('#aiOut'), [{ role: 'user', content: `Dame un truco de memoria breve y visual para recordar ${who}. ${L === 'zh' ? 'Separa los componentes o radicales de cada carácter, crea una pequeña historia con ellos y una ayuda para el tono.' : 'Use a vivid image or sound-alike in Spanish, plus one short example sentence.'} Máximo 6 líneas.` }], e.currentTarget);
   $('#aiEx').onclick = e => aiInto($('#aiOut'), [{ role: 'user', content: L === 'zh' ? `Explica ${who} con esta estructura fija: 1) pinyin completo; 2) traducción al español y al inglés; 3) desglose carácter por carácter con pinyin de cada uno; 4) significado de cada bloque o palabra; 5) contexto de uso (coloquial, formal o de internet); 6) dos oraciones naturales de nivel ${levelName('zh', t.level)} con pinyin y traducción.` : `Explain ${who}: simple English definition, Spanish translation, register (formal/informal), common collocations, and two natural example sentences with Spanish translation.` }], e.currentTarget);
   $('#aiFix').onclick = e => { const s = $('#myS').value.trim(); if (!s) { toast('Escribe primero tu oración.'); return; } aiInto($('#aiFixOut'), [{ role: 'user', content: `Corrige mi oración usando ${who}: "${s}". Di si es natural, muestra la versión corregida${L === 'zh' ? ' con pinyin' : ''}, explica cada error en una línea y da una alternativa más natural.` }], e.currentTarget); };
-  const ts = $('#toSrs'); if (ts) ts.onclick = () => { addCard(w.id); toast('Lista. Ya está en Repasar para que la recuerdes.'); selW = Math.min(selW + 1, dw.length - 1); if (onToday && !baseDone && base.every(x => card(x.id)) && myBatch(L).length) { selW = base.length; toast('Terminaste las de hoy. Siguen tus palabras.'); } render(); };
-  const kn = $('#known'); if (kn) kn.onclick = () => { addCard(w.id, true); selW = Math.min(selW + 1, dw.length - 1); if (onToday && !baseDone && base.every(x => card(x.id)) && myBatch(L).length) { selW = base.length; toast('Terminaste las de hoy. Siguen tus palabras.'); } render(); };
-  $('#nextW').onclick = () => { selW = (selW + 1) % dw.length; rAprender(); };
+  const gate = fn => () => { if (!recallOn() || card(w.id) || rcDone[w.id]) return fn(false); recallDlg(w, f => fn(f)); };
+  const ts = $('#toSrs'); if (ts) ts.onclick = gate(() => { addCard(w.id); toast('Lista. Ya está en Repasar para que la recuerdes.'); selW = Math.min(selW + 1, dw.length - 1); if (onToday && !baseDone && base.every(x => card(x.id)) && myBatch(L).length) { selW = base.length; toast('Terminaste las de hoy. Siguen tus palabras.'); } render(); });
+  const kn = $('#known'); if (kn) kn.onclick = gate(failed => { if (failed) { addCard(w.id); toast('Como fallaste al recordarla, la puse en repaso normal.'); } else addCard(w.id, true); selW = Math.min(selW + 1, dw.length - 1); if (onToday && !baseDone && base.every(x => card(x.id)) && myBatch(L).length) { selW = base.length; toast('Terminaste las de hoy. Siguen tus palabras.'); } render(); });
+  $('#nextW').onclick = gate(() => { selW = (selW + 1) % dw.length; rAprender(); });
   const lg = $('#lwGo'); if (lg) lg.onclick = () => learnWrite(w);
   if (L === 'zh') { zhCharsInto($('#zhChars'), w); exInto($('#zhEx'), w, 3); }
   const lsk = $('#lwSkip'); if (lsk) lsk.onclick = () => { lwDone[w.id] = 'skip'; $('#lwinfo').textContent = 'Saltaste la escritura. Volverá en tus repasos.'; lsk.remove(); };
@@ -705,15 +790,17 @@ function rRepasar() {
     let m;
     if (L === 'zh') {
       /* En chino, cada dos repasos uno es escribir de memoria (carácter por carácter) */
-      const others = w.s ? ['ver', 'frase', 'pinyin', 'oir'] : ['ver', 'pinyin', 'oir'];
+      const others = recallOn() ? (w.s ? ['recordar', 'sentido', 'frase', 'pinyin', 'oir'] : ['recordar', 'sentido', 'pinyin', 'oir']) : (w.s ? ['ver', 'frase', 'pinyin', 'oir'] : ['ver', 'pinyin', 'oir']);
       m = han && n % 2 === 1 ? 'escribir' : others[(Math.floor(n / 2) + w.i) % others.length];
-    } else { const modes = ['ver', 'producir', 'oir']; m = modes[(n + w.i) % modes.length]; }
-    rv.cur.mode = n === 0 ? 'ver' : m;
+    } else { const modes = recallOn() ? ['producir', 'sentido', 'oir'] : ['ver', 'producir', 'oir']; m = modes[(n + w.i) % modes.length]; }
+    rv.cur.mode = n === 0 ? (recallOn() ? (L === 'zh' ? 'recordar' : 'producir') : 'ver') : m;
   }
   const mode = rv.cur.mode, shown = rv.cur.shown;
-  const label = { ver: L === 'zh' ? '¿Cómo se lee y qué significa?' : 'What does it mean?', pinyin: 'Escribe el pinyin (con números o tildes: ban4 o bàn)', oir: L === 'zh' ? 'Escucha y elige la palabra' : 'Listen and type what you hear', escribir: 'Escribe los caracteres con sus trazos', producir: w.s ? 'Complete the sentence' : 'Write the English word or expression', frase: '¿Qué palabra falta en tu frase?' }[mode];
+  const label = { ver: L === 'zh' ? '¿Cómo se lee y qué significa?' : 'What does it mean?', pinyin: 'Escribe el pinyin (con números o tildes: ban4 o bàn)', oir: L === 'zh' ? 'Escucha y elige la palabra' : 'Listen and type what you hear', escribir: 'Escribe los caracteres con sus trazos', producir: w.s ? 'Complete the sentence' : 'Write the English word or expression', frase: '¿Qué palabra falta en tu frase?', recordar: 'Escribe la palabra: caracteres o pinyin con tonos', sentido: L === 'zh' ? '¿Qué significa? Escríbelo en español o inglés' : 'What does it mean? Escríbelo en español o inglés' }[mode];
   let q = '';
-  if (mode === 'ver' || mode === 'pinyin') q = (L === 'zh' ? `<div class="bigh hz">${esc(w.h)}</div>` : `<div class="bigen">${esc(w.h)}</div>`) + (shown ? '' : ctxHTML(w));
+  if (mode === 'ver' || mode === 'pinyin' || mode === 'sentido') q = (L === 'zh' ? `<div class="bigh hz">${esc(w.h)}</div>` : `<div class="bigen">${esc(w.h)}</div>`) + (shown ? '' : ctxHTML(w));
+  if (mode === 'sentido' && L === 'zh' && !shown) loadDict(w.h).catch(() => {});
+  if (mode === 'recordar') q = (w.s ? ctxHTML(w, 'cloze') : '') + `<p style="font-size:${w.s ? 18 : 22}px;max-width:640px;font-weight:600">${esc(w.m)}</p>` + (shown ? '' : `<button class="btn sm" id="qhint">${ic('vol')}Pista: escuchar</button>`);
   if (mode === 'frase') q = ctxHTML(w, 'cloze') + (w.m ? `<p class="mute" style="margin:0">${esc(w.m)}</p>` : '');
   if (mode === 'producir') q = (w.s ? ctxHTML(w, 'cloze') : '') + `<p style="font-size:${w.s ? 17 : 22}px;max-width:640px;font-weight:600">${esc(w.m)}</p>`;
   if (mode === 'escribir') q = `<p style="font-size:20px;margin:0">${pyHTML(w.py)}</p><p class="mute">${esc(w.m)}</p><div class="box" id="qbox">${gridSVG()}<div class="hw" id="qhw"></div></div><p class="small mute" id="qinfo"></p>`;
@@ -722,9 +809,11 @@ function rRepasar() {
   const tin = (ph, w2) => `<input type="text" id="qin" autocomplete="off" autocapitalize="off" spellcheck="false" style="max-width:${w2}px;text-align:center;font-size:20px" placeholder="${ph}">`;
   if (!shown && mode === 'pinyin') inp = tin('pinyin', 340);
   if (!shown && mode === 'producir') inp = tin('English', 420);
+  if (!shown && mode === 'recordar') inp = tin('汉字 o pinyin: ban4 / bàn', 360);
+  if (!shown && mode === 'sentido') inp = tin('Significado', 420);
   if (!shown && mode === 'oir' && L === 'en') inp = tin('Type it', 420);
   if (!shown && (mode === 'oir' || mode === 'frase') && L === 'zh') { const pool = zhPool(w).filter(x => x.h !== w.h && x.h.length === w.h.length); const opts = [w]; while (opts.length < 4 && pool.length) opts.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); opts.sort(() => Math.random() - .5); inp = `<div class="opts" id="qopts">${opts.map(o => `<button class="hz" data-h="${esc(o.h)}">${esc(o.h)}</button>`).join('')}</div>`; }
-  const ans = `<div class="answer">${L === 'zh' ? `${zhBlock(w.h, w.py, '', 'font-size:52px;line-height:1.1', '', 'font-size:24px')}` : `<div style="font-size:32px;font-weight:800">${esc(w.h)}</div>`}<p style="max-width:640px;margin:8px auto;font-size:17px">${esc(w.m)}</p>${S.mn[w.id] ? `<p class="small" style="max-width:640px;margin:0 auto 6px">${ic('bulb', 'width:14px;height:14px;vertical-align:-2px')} ${esc(S.mn[w.id])}</p>` : ''}${S.notes[w.id] ? `<p class="small mute" style="max-width:640px;margin:0 auto">Tu oración: ${esc(S.notes[w.id])}</p>` : ''}${w.s ? `<div class="ctx ${L === 'zh' ? 'hz' : ''}" style="margin:10px auto 0">${hlSent(w.s, w.h, L)}</div>${w.st ? `<p class="small mute" style="max-width:640px;margin:4px auto 0">${esc(w.st)}</p>` : ''}` : ''}<div class="row" style="justify-content:center;margin-top:8px"><button class="btn sm" id="qsp">${ic('vol')}Escuchar</button>${w.s ? `<button class="btn sm" id="qss">${ic('vol')}Frase</button>` : ''}</div>${L === 'zh' && !w.s ? '<div id="qex" style="max-width:640px;margin:10px auto 0;text-align:left"></div>' : ''}</div>`;
+  const ans = `<div class="answer">${rv.cur.typed ? `<p class="small mute" style="margin:0 0 6px">Escribiste: ${esc(rv.cur.typed)}</p>` : ''}${L === 'zh' ? `${zhBlock(w.h, w.py, '', 'font-size:52px;line-height:1.1', '', 'font-size:24px')}` : `<div style="font-size:32px;font-weight:800">${esc(w.h)}</div>`}<p style="max-width:640px;margin:8px auto;font-size:17px">${esc(w.m)}</p>${S.mn[w.id] ? `<p class="small" style="max-width:640px;margin:0 auto 6px">${ic('bulb', 'width:14px;height:14px;vertical-align:-2px')} ${esc(S.mn[w.id])}</p>` : ''}${S.notes[w.id] ? `<p class="small mute" style="max-width:640px;margin:0 auto">Tu oración: ${esc(S.notes[w.id])}</p>` : ''}${w.s ? `<div class="ctx ${L === 'zh' ? 'hz' : ''}" style="margin:10px auto 0">${hlSent(w.s, w.h, L)}</div>${w.st ? `<p class="small mute" style="max-width:640px;margin:4px auto 0">${esc(w.st)}</p>` : ''}` : ''}<div class="row" style="justify-content:center;margin-top:8px"><button class="btn sm" id="qsp">${ic('vol')}Escuchar</button>${w.s ? `<button class="btn sm" id="qss">${ic('vol')}Frase</button>` : ''}</div>${L === 'zh' && !w.s ? '<div id="qex" style="max-width:640px;margin:10px auto 0;text-align:left"></div>' : ''}</div>`;
   const total = rv.done + ids.length;
   el.innerHTML = `<div class="head"><h1 class="sp">Repasar</h1>${undoBtn}</div>
   <div class="sess"><span class="small mute">${rv.done} de ${total}</span><div class="meter"><i style="width:${total ? 100 * rv.done / total : 0}%"></i></div><span class="tag">${ids.length} pendientes</span></div>
@@ -732,19 +821,24 @@ function rRepasar() {
     <span class="tag red">${esc(label)}</span>${q}${inp}
     ${shown ? ans : `<button class="btn pri" id="qshow" style="min-width:180px">${mode === 'escribir' ? 'Mostrar respuesta' : 'Comprobar'}</button>`}
   </div>
-  ${shown ? `<div class="grades">${[[1, 'Otra vez'], [2, 'Difícil'], [3, 'Bien'], [4, 'Fácil']].map(([g, n]) => `<button data-g="${g}" class="${rv.cur.sug === g ? 'sug' : ''}">${n}<small>${preview(w.id, g)}</small></button>`).join('')}</div>` : ''}
+  ${shown && rv.cur.ask ? `<div class="card" style="text-align:center"><p style="margin:0 0 10px">No supe si tu respuesta coincide. ¿La sabías?</p><div class="row" style="justify-content:center"><button class="btn" id="qno">No la sabía</button><button class="btn pri" id="qyes">Sí, la sabía</button></div></div>` : ''}
+  ${shown && !rv.cur.ask ? `${rv.cur.fail ? `<p class="small" style="color:var(--bad);text-align:center;margin:12px 0 0">Fallaste, así que cuenta como “Otra vez” y vuelve en 10 minutos. <button class="btn sm ghost" id="qwrong">Mi respuesta era correcta</button></p>` : ''}<div class="grades">${[[1, 'Otra vez'], [2, 'Difícil'], [3, 'Bien'], [4, 'Fácil']].map(([g, n]) => `<button data-g="${g}" class="${rv.cur.sug === g ? 'sug' : ''}" ${rv.cur.fail && g > 1 ? 'disabled' : ''}>${n}<small>${preview(w.id, g)}</small></button>`).join('')}</div>` : ''}
   <p class="xs mute" style="margin-top:14px">Califica con honestidad: “Otra vez” la trae en 10 minutos; “Bien” la aleja según cuánto la recuerdas. Atajos: <span class="kbd">Espacio</span> comprobar, <span class="kbd">1</span>–<span class="kbd">4</span> calificar, <span class="kbd">Z</span> deshacer.</p>`;
   const show = (sug) => { rv.cur.shown = true; if (sug) rv.cur.sug = sug; if (L === 'zh' || mode !== 'producir') speak(w.h, L); rRepasar(); };
   if (!shown) {
     const qin = $('#qin'); if (qin) { qin.focus(); qin.onkeydown = e => { if (e.key === 'Enter') $('#qshow').click(); }; }
     $('#qshow').onclick = () => {
-      if (mode === 'pinyin') { const ok = normPyInput($('#qin').value) === pyNum(w.py).replace(/5/g, ''); toast(ok ? '¡Correcto!' : 'No exacto: ' + w.py); return show(ok ? 3 : 1); }
-      if (mode === 'producir' || (mode === 'oir' && L === 'en')) { const a = $('#qin').value.trim().toLowerCase().replace(/[.!?]+$/, ''), b = w.h.toLowerCase(); const ok = a && (b === a || b.split(/\s*[\/,;]\s*/).includes(a)); toast(ok ? 'Correct!' : 'Answer: ' + w.h); return show(ok ? 3 : 1); }
+      const typed = $('#qin') ? $('#qin').value.trim() : '';
+      if ((mode === 'recordar' || mode === 'sentido') && !typed) { toast(mode === 'sentido' ? 'Escribe lo que crees que significa.' : 'Escribe la palabra primero.'); return; }
+      if (typed) rv.cur.typed = typed;
+      if (mode === 'pinyin') { const ok = normPyInput(typed) === pyNum(w.py).replace(/5/g, ''); toast(ok ? '¡Correcto!' : 'No exacto: ' + w.py); if (!ok && recallOn()) rv.cur.fail = true; return show(ok ? 3 : 1); }
+      if (mode === 'recordar' || mode === 'producir' || (mode === 'oir' && L === 'en')) { const r = checkWord(w, typed); toast(r === 'ok' ? '¡Correcto!' : r === 'casi' ? (L === 'zh' ? 'Casi: revisa los tonos' : 'Casi: revisa cómo se escribe') : 'No era esa'); if (r === 'no' && recallOn()) rv.cur.fail = true; return show(r === 'ok' ? 3 : r === 'casi' ? 2 : 1); }
+      if (mode === 'sentido') { if (checkMeaning(w, typed) === 'ok') { toast('¡Bien!'); return show(3); } rv.cur.ask = true; return show(0); }
       show(mode === 'escribir' ? (rv.cur.miss === undefined ? 0 : rv.cur.miss === 0 ? 3 : rv.cur.miss < 4 ? 2 : 1) : 0);
     };
   }
   if (mode === 'oir') { const p = $('#qplay'); if (p) { p.onclick = () => speak(w.h, L); if (!shown) setTimeout(() => speak(w.h, L), 250); } }
-  const qo = $('#qopts'); if (qo) qo.onclick = e => { const b = e.target.closest('button'); if (!b) return; const ok = b.dataset.h === w.h; b.classList.add(ok ? 'ok' : 'bad'); if (!ok) $$('#qopts button').find(x => x.dataset.h === w.h).classList.add('ok'); setTimeout(() => show(ok ? 3 : 1), 700); };
+  const qo = $('#qopts'); if (qo) qo.onclick = e => { const b = e.target.closest('button'); if (!b) return; const ok = b.dataset.h === w.h; b.classList.add(ok ? 'ok' : 'bad'); if (!ok && recallOn()) rv.cur.fail = true; if (!ok) $$('#qopts button').find(x => x.dataset.h === w.h).classList.add('ok'); setTimeout(() => show(ok ? 3 : 1), 700); };
   if (mode === 'escribir' && !shown) {
     const chars = [...w.h].filter(isHan); let k = 0, miss = 0;
     ensureStrokes(chars).then(() => {
@@ -758,10 +852,14 @@ function rRepasar() {
     });
   }
   const qsp = $('#qsp'); if (qsp) qsp.onclick = () => speak(w.h, L);
+  const qh = $('#qhint'); if (qh) qh.onclick = () => speak(w.h, L);
+  const qy = $('#qyes'); if (qy) qy.onclick = () => { rv.cur.ask = false; rv.cur.sug = 3; rRepasar(); };
+  const qn = $('#qno'); if (qn) qn.onclick = () => { rv.cur.ask = false; rv.cur.sug = 1; rv.cur.fail = true; rRepasar(); };
+  const qwr = $('#qwrong'); if (qwr) qwr.onclick = () => { rv.cur.fail = false; rv.cur.sug = 2; rRepasar(); };
   const qss = $('#qss'); if (qss) qss.onclick = () => speak(w.s, L);
   const qex = $('#qex'); if (qex) exInto(qex, w, 1);
   $$('.grades button').forEach(b => b.onclick = () => {
-    const g = +b.dataset.g; rv.undo = { id: w.id, prev: Object.assign({}, S.srs[w.id]), g, day: todayKey() };
+    const g = +b.dataset.g; if (b.disabled) return; rv.undo = { id: w.id, prev: Object.assign({}, S.srs[w.id]), g, day: todayKey() };
     grade(w.id, g); rv.done++; if (g >= 3) rv.ok++; rv.cur = null; render();
   });
   bindUndo();
@@ -1706,6 +1804,9 @@ function openSettings(focus) {
   <div class="row" style="margin-top:8px"><button class="btn sm" id="svtz">${ic('vol')}Probar chino</button><button class="btn sm" id="svte">${ic('vol')}Probar inglés</button></div>
   <p class="small mute">Sin clave: las palabras chinas suenan con grabaciones de hablantes nativos (unas 8.500), las inglesas con grabaciones del diccionario, y el resto con la mejor voz de tu dispositivo. Con la clave gratis de Gemini (aistudio.google.com) las frases suenan con voz de IA natural y Pronunciar te corrige cada sílaba y tono. Con la de Groq, Pronunciar transcribe lo que dijiste.</p>
   <label for="srate">Velocidad de lectura: <span id="sratev">${S.voice.rate}</span></label><input type="range" id="srate" min="0.6" max="1.2" step="0.05" value="${S.voice.rate}" style="width:100%">
+  <h3 style="margin-top:16px">Práctica</h3>
+  <label style="display:flex;gap:10px;align-items:flex-start;font-weight:600"><input type="checkbox" id="src" ${recallOn() ? 'checked' : ''} style="width:auto;margin-top:3px"> Escribir la palabra y su significado de memoria antes de pasarla</label>
+  <p class="small mute">En Aprender y en Repasar escribes la palabra (caracteres o pinyin con tonos; en inglés, la palabra) y luego qué significa. Si fallas, cuenta como “Otra vez”.</p>
   <h3 style="margin-top:16px">Mis palabras</h3>
   <label for="smy">Palabras de tu lista por día</label><select id="smy">${[0, 3, 5, 8, 10, 15, 20].map(n => `<option value="${n}" ${n === myPerDay() ? 'selected' : ''}>${n ? n + ' por idioma' : 'Ninguna'}</option>`).join('')}</select>
   <p class="small mute">Te llegan en Aprender cuando terminas las nuevas del día del HSK o del inglés. Las que guardas desde una frase entran al repaso al momento.</p>
@@ -1724,6 +1825,7 @@ function openSettings(focus) {
   /* Las claves se guardan al escribirlas, aunque cierres sin tocar Guardar */
   const keep = () => { try { collect(); collectV(); save(); } catch (er) {} };
   $('#dlgin').addEventListener('input', ev => { if (ev.target && ['sk', 'sm', 'sgk'].includes(ev.target.id)) keep(); });
+  $('#src').onchange = ev => { S.recall = ev.target.checked; if (rv) rv.cur = null; save(); };
   $('#srate').oninput = ev => $('#sratev').textContent = ev.target.value;
   const gk0 = a.geminiKey;
   const collectV = () => { S.voice.engine = $('#sveng').value; S.voice.zhV = $('#svzh').value; S.voice.enV = $('#sven').value; S.voice.gVoice = $('#sgv').value; const g = $('#sgk').value.trim(); if (g !== gk0) a.geminiKey = g; ttsWarned = false; };
