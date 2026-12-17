@@ -1819,7 +1819,7 @@ async function zhCharsInto(el, w) {
 const BK = () => window.HSKBOOK || { books: [], L: {} };
 function isBookLv(lv) { return typeof lv === 'string' && /^b\d-\d\d$/.test(lv); }
 function bookOf(key) { return BK().books.find(b => b[2].includes(key)) || null; }
-function lessonName(key) { const b = bookOf(key); return (b ? 'Libro ' + b[1] : 'Libro HSK') + ' · Lección ' + (+key.split('-')[1]); }
+function lessonName(key) { const b = bookOf(key); return (b ? (b[0] === '6' ? b[1] : 'Libro ' + b[1]) : 'Libro HSK') + ' · Lección ' + (+key.split('-')[1]); }
 const BJUNK = /^(surname|(old )?variant of|abbr\.|\(buscar|.*buscar en pleco)/i;
 function lessonWords(key) {
   return list('zh', key).map((r, i) => {
@@ -1873,7 +1873,7 @@ function lessonGrammar() {
 let bookRd = null;
 function bookRdStore() { if (!bookRd) { try { bookRd = JSON.parse(localStorage.getItem('bambu-book-rd')) || {}; } catch (e) { bookRd = {}; } } return bookRd; }
 function bookRdSave() { try { localStorage.setItem('bambu-book-rd', JSON.stringify(bookRd)); } catch (e) { toast('No pude guardar la lectura en este navegador (sin espacio).'); } }
-const BK_LEN = { 1: '120 a 180', 2: '180 a 260', 3: '280 a 380', 4: '400 a 550', 5: '550 a 750' };
+const BK_LEN = { 1: '120 a 180', 2: '180 a 260', 3: '280 a 380', 4: '400 a 550', 5: '550 a 750', 6: '700 a 900' };
 async function makeLessonReading(key, btn) {
   const out = $('#rdOut'); out.innerHTML = `<div class="card">${SHIM}<p class="xs mute" style="margin-top:8px">Escribiendo una lectura nueva con las palabras de la lección. Puede tardar unos segundos.</p></div>`; if (btn) btn.disabled = true;
   const lv = +key[1], words = list('zh', key).filter(r => r && r[0] && r[5] !== 'p').map(r => r[0]), names = list('zh', key).filter(r => r && r[5] === 'p').map(r => r[0]);
@@ -1916,10 +1916,10 @@ async function rLibro() {
   const st = k => { const ws = lessonWords(k); return [ws.filter(w => card(w.id)).length, ws.length]; };
   const tot = b[2].reduce((a, k) => { const [g, n] = st(k); return [a[0] + g, a[1] + n]; }, [0, 0]);
   el.innerHTML = `<div class="head"><div class="sp"><div class="eyebrow">HSK Standard Course · palabras por lección</div><h1>Libro HSK</h1><p class="mute" style="margin:0">Estudia lección por lección junto a tu libro: las palabras nuevas, la gramática relacionada y una lectura original para practicar.</p></div></div>
-  <div class="subtabs" role="group" aria-label="Libro">${books.map(x => `<button data-bk="${x[0]}" aria-pressed="${x[0] === b[0]}">${esc(x[1])}</button>`).join('')}<button data-bk="6" aria-pressed="${bkSel === '6'}">HSK 6</button></div>
-  ${bkSel === '6' ? `<div class="card empty"><p class="mute">Todavía no tengo la lista por lección del libro HSK 6. Mientras tanto, puedes estudiar todas las palabras de HSK 6 en Aprender, eligiendo HSK 6 en Ajustes.</p></div>` : `
+  <div class="subtabs" role="group" aria-label="Libro">${books.map(x => `<button data-bk="${x[0]}" aria-pressed="${x[0] === b[0]}">${esc(x[1])}</button>`).join('')}</div>
+  ${b[0] === '6' ? `<p class="small mute" style="margin:0 0 10px">No hay una lista pública de qué palabras trae cada lección del libro HSK 6, así que aquí están las ${tot[1]} palabras de HSK 6 repartidas en ${b[2].length} lecciones, en el orden de Bambú.</p>` : ''}
   <div class="row small mute" style="margin:0 0 6px"><span class="sp">${tot[0]} de ${tot[1]} palabras en tu repaso</span></div><div class="meter jade" style="margin:0 0 16px"><i style="width:${(100 * tot[0] / Math.max(1, tot[1])).toFixed(1)}%"></i></div>
-  <div class="glist">${b[2].map(k => { const [g, n] = st(k), ws = list('zh', k).filter(r => r[5] !== 'p').slice(0, 5).map(r => r[0]).join('、'), gn = (lessonGrammar()[k] || []).length, cur = S.tracks.zh.level === k; return `<button class="gitem ${g === n ? 'done' : ''}" data-les="${k}"><span class="gn">${g === n ? ic('check') : +k.split('-')[1]}</span><span class="sp"><b>Lección ${+k.split('-')[1]}${cur ? ' · estudiando' : ''}</b><span class="gpat hz">${esc(ws)}…</span><span class="xs mute" style="display:block">${g} de ${n} palabras${gn ? ` · ${gn} ${gn === 1 ? 'punto' : 'puntos'} de gramática` : ''}</span></span>${ic('chev', 'opacity:.5')}</button>`; }).join('')}</div>`}`;
+  <div class="glist">${b[2].map(k => { const [g, n] = st(k), ws = list('zh', k).filter(r => r[5] !== 'p').slice(0, 5).map(r => r[0]).join('、'), gn = (lessonGrammar()[k] || []).length, cur = S.tracks.zh.level === k; return `<button class="gitem ${g === n ? 'done' : ''}" data-les="${k}"><span class="gn">${g === n ? ic('check') : +k.split('-')[1]}</span><span class="sp"><b>Lección ${+k.split('-')[1]}${cur ? ' · estudiando' : ''}</b><span class="gpat hz">${esc(ws)}…</span><span class="xs mute" style="display:block">${g} de ${n} palabras${gn ? ` · ${gn} ${gn === 1 ? 'punto' : 'puntos'} de gramática` : ''}</span></span>${ic('chev', 'opacity:.5')}</button>`; }).join('')}</div>`;
   el.onclick = e => {
     const x = e.target.closest('[data-bk]'); if (x) { bkSel = x.dataset.bk; rLibro(); return; }
     const l = e.target.closest('[data-les]'); if (l) { bkLes = l.dataset.les; rLibro(); scrollTo(0, 0); }
@@ -2099,7 +2099,7 @@ function openSettings(focus) {
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
   <details class="about" style="margin-top:16px"><summary>Acerca de Bambú y créditos</summary><p class="xs mute" style="margin-top:8px">Tu progreso y tus claves se guardan solo en este navegador. Listas: tus planes de estudio de chino (HSK 3.0) e inglés, y NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips). Diccionario: CC-CEDICT (CC BY-SA 4.0, MDBG). Trazos: Make Me a Hanzi y hanzi-writer (Arphic Public License, LGPL y MIT). Ejemplos HSK con audio: hsk-sentences-audio (CC BY-SA 4.0). Grabaciones de palabras chinas: Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez). Audio de palabras inglesas: Free Dictionary API.</p></details>
   <div class="row" style="margin-top:18px"><button class="btn pri" id="ssave">Guardar</button></div>
-  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 27</p>`;
+  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 28</p>`;
   const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" list="smlist" value="${esc(a.groqModel)}"><datalist id="smlist">${GROQ_PREF.map(m => `<option value="${m}">`).join('')}</datalist><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys. Si un modelo deja de existir, Bambú elige solo otro de tu cuenta.</p>`
     : p === 'gemini' ? `<label for="sk">Clave de Gemini</label><input type="password" id="sk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.geminiModel)}"><p class="small mute">Crea tu clave gratis en aistudio.google.com → Get API key.</p>`
     : `<label for="sk">Dirección de Ollama</label><input type="text" id="sk" value="${esc(a.ollamaUrl)}"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.ollamaModel)}"><p class="small mute">Instala Ollama, ejecuta <span class="kbd">ollama pull qwen2.5:7b</span> y permite el navegador con <span class="kbd">OLLAMA_ORIGINS=*</span> (ver README). Solo funciona en tu propia computadora.</p>`; };
