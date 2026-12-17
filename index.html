@@ -52,6 +52,7 @@ aside{position:sticky;top:0;height:100vh;padding:18px 14px;border-right:1px soli
 .linkbtn{display:flex;align-items:center;gap:10px;border:0;background:none;padding:9px 12px;border-radius:12px;color:var(--mute);font-weight:600;min-height:42px}
 .linkbtn:hover{background:var(--bg2);color:var(--ink)}
 .kbdh{margin-left:auto;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:0 6px;color:var(--faint)}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 main{padding:26px 32px 90px;max-width:1180px;width:100%;margin:0 auto}
 section[hidden]{display:none}
 section{animation:in .25s ease}
@@ -72,6 +73,9 @@ p{margin:0 0 10px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*,.head>*{min-width:0}
+.row>h2.sp,.row>h3.sp{flex:1 1 auto}
+h1,h2,h3,p,.small,.xs{overflow-wrap:break-word}
 .stack>*+*{margin-top:12px}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 16px;min-height:44px;font-weight:700;display:inline-flex;align-items:center;gap:8px;justify-content:center;transition:transform .08s,background .15s}
 .btn:hover{background:var(--card2)}
