@@ -2069,6 +2069,7 @@ function gramQuiz(p) {
 }
 
 /* ===== AJUSTES ===== */
+const setShown = () => $('#dlg').open && !!$('#ssave');
 function openSettings(focus) {
   const z = S.tracks.zh, e = S.tracks.en, a = S.ai;
   const lvOpts = (l, cur) => (isBookLv(cur) ? `<option value="${cur}" selected>${esc(levelName(l, cur))}</option>` : '') + LEVELS[l].map(([k, n]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
@@ -2110,7 +2111,7 @@ function openSettings(focus) {
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
   <details class="about" style="margin-top:16px"><summary>Acerca de Bambú y créditos</summary><p class="xs mute" style="margin-top:8px">Tu progreso y tus claves se guardan solo en este navegador. Listas: tus planes de estudio de chino (HSK 3.0) e inglés, y NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips). Diccionario: CC-CEDICT (CC BY-SA 4.0, MDBG). Trazos: Make Me a Hanzi y hanzi-writer (Arphic Public License, LGPL y MIT). Ejemplos HSK con audio: hsk-sentences-audio (CC BY-SA 4.0). Grabaciones de palabras chinas: Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez). Audio de palabras inglesas: Free Dictionary API.</p></details>
   <div class="row" style="margin-top:18px"><button class="btn pri" id="ssave">Guardar</button></div>
-  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 37</p>`;
+  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 38</p>`;
   const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" list="smlist" value="${esc(a.groqModel)}"><datalist id="smlist">${GROQ_PREF.map(m => `<option value="${m}">`).join('')}</datalist><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys. Si un modelo deja de existir, Bambú elige solo otro de tu cuenta.</p>`
     : p === 'gemini' ? `<label for="sk">Clave de Gemini</label><input type="password" id="sk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.geminiModel)}"><p class="small mute">Crea tu clave gratis en aistudio.google.com → Get API key.</p>`
     : `<label for="sk">Dirección de Ollama</label><input type="text" id="sk" value="${esc(a.ollamaUrl)}"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.ollamaModel)}"><p class="small mute">Instala Ollama, ejecuta <span class="kbd">ollama pull qwen2.5:7b</span> y permite el navegador con <span class="kbd">OLLAMA_ORIGINS=*</span> (ver README). Solo funciona en tu propia computadora.</p>`; };
@@ -2122,14 +2123,14 @@ function openSettings(focus) {
   const sdk = $('#sduck'); if (sdk) sdk.onchange = ev => { S.voice.duck = ev.target.checked; if (!ev.target.checked) duckOff(0); save(); };
   $('#srate').oninput = ev => $('#sratev').textContent = ev.target.value;
   const gk0 = a.geminiKey;
-  const collectV = () => { S.voice.engine = $('#sveng').value; S.voice.zhV = $('#svzh').value; S.voice.enV = $('#sven').value; S.voice.gVoice = $('#sgv').value; const g = $('#sgk').value.trim(); if (g !== gk0) a.geminiKey = g; ttsWarned = false; };
+  const collectV = () => { S.voice.engine = $('#sveng').value; S.voice.zhV = $('#svzh').value; S.voice.enV = $('#sven').value; S.voice.gVoice = $('#sgv').value; const g = $('#sgk').value.trim(); if (g !== gk0) S.ai.geminiKey = g; ttsWarned = false; };
   $('#svtz').onclick = () => { collectV(); speak('你好，我们一起学中文吧。', 'zh'); };
   $('#svte').onclick = () => { collectV(); speak('Nice to meet you. Let\'s practice together.', 'en'); };
   const collect = () => {
-    const p = $('#sap').value; a.provider = p;
-    if (p === 'groq') { a.groqKey = $('#sk').value.trim(); a.groqModel = $('#sm').value.trim() || DEF.ai.groqModel; if (GROQ_OLD.test(a.groqModel)) a.groqModel = GROQ_DEF; }
-    else if (p === 'gemini') { a.geminiKey = $('#sk').value.trim(); a.geminiModel = $('#sm').value.trim() || DEF.ai.geminiModel; }
-    else { a.ollamaUrl = $('#sk').value.trim() || DEF.ai.ollamaUrl; a.ollamaModel = $('#sm').value.trim() || DEF.ai.ollamaModel; }
+    const p = $('#sap').value; S.ai.provider = p;
+    if (p === 'groq') { S.ai.groqKey = $('#sk').value.trim(); S.ai.groqModel = $('#sm').value.trim() || DEF.ai.groqModel; if (GROQ_OLD.test(S.ai.groqModel)) S.ai.groqModel = GROQ_DEF; }
+    else if (p === 'gemini') { S.ai.geminiKey = $('#sk').value.trim(); S.ai.geminiModel = $('#sm').value.trim() || DEF.ai.geminiModel; }
+    else { S.ai.ollamaUrl = $('#sk').value.trim() || DEF.ai.ollamaUrl; S.ai.ollamaModel = $('#sm').value.trim() || DEF.ai.ollamaModel; }
   };
   $('#stest').onclick = async () => { collect(); $('#stestr').textContent = 'Probando…'; try { const t = await ai([{ role: 'user', content: 'Responde solo: 你好, OK' }], 'Eres un asistente.'); $('#stestr').textContent = '✓ Funciona: ' + t.slice(0, 40); } catch (er) { $('#stestr').textContent = '⚠ ' + er.message; } };
   $('#scopy').onclick = async () => { const s = Object.assign({}, S, { ai: Object.assign({}, S.ai, { groqKey: '', geminiKey: '' }) }); try { await navigator.clipboard.writeText(JSON.stringify(s)); toast('Progreso copiado (sin tus claves). Guárdalo en una nota.'); } catch (er) { $('#sbk').value = JSON.stringify(s); toast('Cópialo desde el cuadro de abajo.'); } };
@@ -2141,16 +2142,16 @@ function openSettings(focus) {
   $('#ssave').onclick = () => {
     collect(); collectV();
     let zp = +$('#szp').value; const ep = +$('#sep').value;
-    { const nl = $('#szl').value; if (nl !== z.level && zp === z.per) { if (z.level === '1-3' && zp > 20) zp = 15; else if (nl === '1-3' && zp <= 20) zp = 70; } }
+    { const nl = $('#szl').value; if (nl !== S.tracks.zh.level && zp === S.tracks.zh.per) { if (S.tracks.zh.level === '1-3' && zp > 20) zp = 15; else if (nl === '1-3' && zp <= 20) zp = 70; } }
     const reDay = (t, np) => { if (np !== t.per) { const first = (t.day - 1) * t.per; t.day = Math.floor(first / np) + 1; t.per = np; } };
-    if ($('#szl').value !== z.level) { z.level = $('#szl').value; z.day = 1; } else z.day = Math.max(1, +$('#szd').value || 1);
-    if ($('#sel').value !== e.level) { e.level = $('#sel').value; e.day = 1; } else e.day = Math.max(1, +$('#sed').value || 1);
-    reDay(z, zp); reDay(e, ep);
+    if ($('#szl').value !== S.tracks.zh.level) { S.tracks.zh.level = $('#szl').value; S.tracks.zh.day = 1; } else S.tracks.zh.day = Math.max(1, +$('#szd').value || 1);
+    if ($('#sel').value !== S.tracks.en.level) { S.tracks.en.level = $('#sel').value; S.tracks.en.day = 1; } else S.tracks.en.day = Math.max(1, +$('#sed').value || 1);
+    reDay(S.tracks.zh, zp); reDay(S.tracks.en, ep);
     S.exam.zh = $('#sze').value; S.exam.en = $('#see').value; S.myPer = +$('#smy').value; S.voice.rate = +$('#srate').value; S.theme = $('#sth').value; applyTheme(); exTab = null;
     S.setup = true; save(); close(); toast('Guardado.'); render();
   };
   drawSync();
-  $('#dlg').showModal();
+  if (!$('#dlg').open) $('#dlg').showModal();
   if (focus === 'ia') setTimeout(() => $('#sia').scrollIntoView(), 50);
   if (focus === 'sync') setTimeout(() => $('#ssync').scrollIntoView(), 50);
 }
@@ -2169,7 +2170,7 @@ async function cloudSave() { fbSoon(); if (!db || !uid) return; try { const s = 
 })();
 
 /* ===== Sincronizar celu y compu con tu cuenta de Google (Firebase) ===== */
-let fbUser = null, fbBusy = false, fbAgain = false, fbLast = 0, fbErr = '', fbT = null, fbReady = false;
+let fbRedraw = false, fbUser = null, fbBusy = false, fbAgain = false, fbLast = 0, fbErr = '', fbT = null, fbReady = false;
 const fbCfg = () => (!inClaude() && window.BAMBU_FB && window.BAMBU_FB.apiKey && window.BAMBU_FB.projectId) ? window.BAMBU_FB : null;
 const FS_URL = () => 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(fbCfg().projectId) + '/databases/(default)/documents/users/';
 function adoptState(j) {
@@ -2221,6 +2222,9 @@ async function fbSync() {
     let remote = null;
     if (r.ok) remote = await fbDecode(await r.json());
     else if (r.status !== 404) throw new Error(r.status === 403 ? 'Firebase no dio permiso: revisa las reglas de Firestore.' : 'Firebase respondió ' + r.status + '.');
+    /* Si estás escribiendo en Ajustes, espera a que termines para no pisar lo que escribes */
+    const ae0 = document.activeElement;
+    if (setShown() && ae0 && /^(INPUT|TEXTAREA|SELECT)$/.test(ae0.tagName) && $('#dlgin').contains(ae0)) { fbBusy = false; fbSoon(); return; }
     const local = JSON.parse(JSON.stringify(S));
     /* La primera vez que este aparato entra a la cuenta, manda lo guardado en la nube (nivel, día, ajustes) y se le suma lo de aquí */
     const first = local.fbUid !== fbUser.uid;
@@ -2230,7 +2234,9 @@ async function fbSync() {
     if (sig(merged) !== sig(local)) {
       adoptState(merged); searchIdx = null; zhIdx = null; enIdx = null;
       const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
-      if (!$('#dlg').open && !typing) render();
+      if (setShown()) openSettings('sync'); /* Ajustes muestra al instante tus claves y niveles de la nube */
+      else if (!$('#dlg').open && !typing) render();
+      else fbRedraw = true;
     }
     if (!remote || sig(merged) !== sig(remote)) {
       const w = await fetch(url, { method: 'PATCH', headers: Object.assign({ 'Content-Type': 'application/json' }, hd), body: JSON.stringify(await fbEncode(Object.assign({}, S, { t: S.t || Date.now() }))) });
@@ -2302,6 +2308,7 @@ function drawSync() {
   $('#fbNow').onclick = () => { drawSync(); fbSync(); };
   $('#fbOut').onclick = async () => { await firebase.auth().signOut(); fbLast = 0; drawSync(); };
 }
+$('#dlg').addEventListener('close', () => { if (fbRedraw) { fbRedraw = false; render(); } });
 fbInit();
 
 
