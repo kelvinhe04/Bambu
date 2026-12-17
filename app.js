@@ -262,19 +262,20 @@ function deviceSpeak(text, lang, slow) {
   u.lang = lang === 'zh' ? 'zh-CN' : 'en-US'; u.rate = (slow ? 0.6 : 1) * S.voice.rate;
   const tk = spTok, ducking = duckOn(Math.max(8000, text.length * (lang === 'zh' ? 450 : 120) / u.rate + 3000));
   if (!ducking) { speechSynthesis.speak(u); return; }
-  u.onend = u.onerror = () => { if (tk === spTok) duckOff(400); };
+  u.onend = u.onerror = () => { if (tk === spTok) duckOff(150); };
   setTimeout(() => { if (tk === spTok) speechSynthesis.speak(u); else duckOff(400); }, 350);
 }
 const ACMN_URL = 'https://raw.githubusercontent.com/hugolpz/audio-cmn/master/64k/hsk/cmn-';
 const REMOTE_AUDIO = () => !/claude|claudeusercontent/.test(location.hostname);
 let curAud = null, spTok = 0;
-function stopAudio() { duckOff(500); if (NATIVE && NATIVE.stopSpeak) try { NATIVE.stopSpeak(); } catch (e) {} try { speechSynthesis.cancel(); } catch (e) {} try { if (curAud) curAud.pause(); } catch (e) {} try { if (exAudio) exAudio.pause(); } catch (e) {} }
+function stopAudio() { duckOff(150); if (NATIVE && NATIVE.stopSpeak) try { NATIVE.stopSpeak(); } catch (e) {} try { speechSynthesis.cancel(); } catch (e) {} try { if (curAud) curAud.pause(); } catch (e) {} try { if (exAudio) exAudio.pause(); } catch (e) {} }
 function playURL(url, rate) {
   return new Promise((res, rej) => {
     const a = new Audio(); curAud = a; a.preload = 'auto';
     try { a.preservesPitch = true; } catch (e) {}
-    const dk = duckOn(20000); if (dk) { a.onended = () => { if (curAud === a) duckOff(900); }; a.onpause = () => { if (curAud === a) duckOff(500); }; }
-    a.onplaying = () => res(a); a.onerror = () => { if (dk) duckOff(0); rej(new Error('audio')); };
+    /* Como Duolingo: la música baja solo mientras suena el audio y vuelve enseguida. */
+    const dk = duckOk(); if (dk) { a.onended = () => { if (curAud === a) duckOff(120); }; a.onpause = () => { if (curAud === a) duckOff(120); }; }
+    a.onplaying = () => { if (dk && curAud === a) duckOn(isFinite(a.duration) ? Math.max(4000, (a.duration / (a.playbackRate || 1) + 1.5) * 1000) : 20000); res(a); }; a.onerror = () => { if (dk) duckOff(0); rej(new Error('audio')); };
     a.src = url; a.playbackRate = rate || 1;
     a.play().catch(rej);
   });
@@ -1794,7 +1795,7 @@ function playEx(a, text, slow) {
   stopAudio(); spTok++;
   if (!a || /claude|claudeusercontent/.test(location.hostname)) return speak(text, 'zh', slow);
   const ea = new Audio(EX_AUDIO + a + (slow ? '_slow' : '') + '.mp3'); exAudio = ea;
-  const dk = duckOn(20000); if (dk) { ea.onended = () => { if (exAudio === ea) duckOff(900); }; ea.onpause = () => { if (exAudio === ea) duckOff(600); }; }
+  const dk = duckOk(); if (dk) { ea.onplaying = () => { if (exAudio === ea) duckOn(isFinite(ea.duration) ? Math.max(5000, (ea.duration + 1.5) * 1000) : 20000); }; ea.onended = () => { if (exAudio === ea) duckOff(120); }; ea.onpause = () => { if (exAudio === ea) duckOff(120); }; }
   ea.onerror = () => { if (dk) duckOff(0); speak(text, 'zh', slow); };
   try { const pp = exAudio.play(); if (pp && pp.catch) pp.catch(() => speak(text, "zh", slow)); } catch (e) { speak(text, "zh", slow); }
 }
@@ -2109,7 +2110,7 @@ function openSettings(focus) {
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
   <details class="about" style="margin-top:16px"><summary>Acerca de Bambú y créditos</summary><p class="xs mute" style="margin-top:8px">Tu progreso y tus claves se guardan solo en este navegador. Listas: tus planes de estudio de chino (HSK 3.0) e inglés, y NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips). Diccionario: CC-CEDICT (CC BY-SA 4.0, MDBG). Trazos: Make Me a Hanzi y hanzi-writer (Arphic Public License, LGPL y MIT). Ejemplos HSK con audio: hsk-sentences-audio (CC BY-SA 4.0). Grabaciones de palabras chinas: Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez). Audio de palabras inglesas: Free Dictionary API.</p></details>
   <div class="row" style="margin-top:18px"><button class="btn pri" id="ssave">Guardar</button></div>
-  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 36</p>`;
+  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 37</p>`;
   const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" list="smlist" value="${esc(a.groqModel)}"><datalist id="smlist">${GROQ_PREF.map(m => `<option value="${m}">`).join('')}</datalist><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys. Si un modelo deja de existir, Bambú elige solo otro de tu cuenta.</p>`
     : p === 'gemini' ? `<label for="sk">Clave de Gemini</label><input type="password" id="sk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.geminiModel)}"><p class="small mute">Crea tu clave gratis en aistudio.google.com → Get API key.</p>`
     : `<label for="sk">Dirección de Ollama</label><input type="text" id="sk" value="${esc(a.ollamaUrl)}"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.ollamaModel)}"><p class="small mute">Instala Ollama, ejecuta <span class="kbd">ollama pull qwen2.5:7b</span> y permite el navegador con <span class="kbd">OLLAMA_ORIGINS=*</span> (ver README). Solo funciona en tu propia computadora.</p>`; };
