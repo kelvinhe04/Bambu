@@ -2111,7 +2111,7 @@ function openSettings(focus) {
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
   <details class="about" style="margin-top:16px"><summary>Acerca de Bambú y créditos</summary><p class="xs mute" style="margin-top:8px">Tu progreso y tus claves se guardan solo en este navegador. Listas: tus planes de estudio de chino (HSK 3.0) e inglés, y NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips). Diccionario: CC-CEDICT (CC BY-SA 4.0, MDBG). Trazos: Make Me a Hanzi y hanzi-writer (Arphic Public License, LGPL y MIT). Ejemplos HSK con audio: hsk-sentences-audio (CC BY-SA 4.0). Grabaciones de palabras chinas: Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez). Audio de palabras inglesas: Free Dictionary API.</p></details>
   <div class="row" style="margin-top:18px"><button class="btn pri" id="ssave">Guardar</button></div>
-  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 38</p>`;
+  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 39</p>`;
   const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" list="smlist" value="${esc(a.groqModel)}"><datalist id="smlist">${GROQ_PREF.map(m => `<option value="${m}">`).join('')}</datalist><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys. Si un modelo deja de existir, Bambú elige solo otro de tu cuenta.</p>`
     : p === 'gemini' ? `<label for="sk">Clave de Gemini</label><input type="password" id="sk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.geminiModel)}"><p class="small mute">Crea tu clave gratis en aistudio.google.com → Get API key.</p>`
     : `<label for="sk">Dirección de Ollama</label><input type="text" id="sk" value="${esc(a.ollamaUrl)}"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.ollamaModel)}"><p class="small mute">Instala Ollama, ejecuta <span class="kbd">ollama pull qwen2.5:7b</span> y permite el navegador con <span class="kbd">OLLAMA_ORIGINS=*</span> (ver README). Solo funciona en tu propia computadora.</p>`; };
@@ -2215,7 +2215,7 @@ async function fbEncode(st) {
 }
 function fbSoon() { if (!fbUser) return; clearTimeout(fbT); fbT = setTimeout(() => fbSync(), 2500); }
 async function fbSync() {
-  if (!fbUser || !fbCfg()) return; if (fbBusy) { fbAgain = true; return; } fbBusy = true; fbErr = '';
+  if (!fbUser || !fbCfg() || APPAUTH) return; if (fbBusy) { fbAgain = true; return; } fbBusy = true; fbErr = '';
   try {
     const tok = await fbUser.getIdToken(), url = FS_URL() + encodeURIComponent(fbUser.uid), hd = { Authorization: 'Bearer ' + tok };
     const r = await fetch(url, { headers: hd });
@@ -2249,9 +2249,10 @@ async function fbSync() {
 }
 async function fbInit() {
   const c = fbCfg(); if (!c) return;
-  try { await loadScript('fb-app.js'); await loadScript('fb-auth.js'); } catch (e) { fbErr = 'No pude cargar el inicio de sesión.'; return; }
-  if (!firebase.apps.length) firebase.initializeApp(c);
   if (APPAUTH) showAppAuth();
+  try { await loadScript('fb-app.js'); await loadScript('fb-auth.js'); } catch (e) { fbErr = 'No pude cargar el inicio de sesión.'; if (APPAUTH) $('#appAuthErr').textContent = fbErr; return; }
+  if (!firebase.apps.length) firebase.initializeApp(c);
+  if (APPAUTH) { const g = $('#appAuthGo'); g.disabled = false; g.textContent = 'Entrar con Google'; }
   try { const rr = await firebase.auth().getRedirectResult(); if (APPAUTH && rr && rr.user) appHandoff(rr); } catch (e) { fbErr = fbMsg(e); }
   firebase.auth().onAuthStateChanged(u => { fbUser = u; fbReady = true; drawSync(); if (u) fbSync(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fbSync(); });
@@ -2275,9 +2276,10 @@ function appHandoff(r) {
 function showAppAuth() {
   const d = document.createElement('div'); d.id = 'appAuth';
   d.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--bg)';
-  d.innerHTML = `<div class="card" style="max-width:420px;text-align:center"><h2 style="margin-top:0">Conectar la app de Bambú</h2><p class="mute">Entra con tu cuenta de Google y la app quedará sincronizada con esta página.</p><button class="btn pri" id="appAuthGo">Entrar con Google</button><p class="small" id="appAuthErr" style="color:var(--bad)"></p></div>`;
+  d.innerHTML = `<div class="card" style="max-width:420px;text-align:center"><h2 style="margin-top:0">Conectar la app de Bambú</h2><p class="mute">Entra con tu cuenta de Google y la app quedará sincronizada con esta página.</p><button class="btn pri" id="appAuthGo" disabled>Cargando…</button><p class="small" id="appAuthErr" style="color:var(--bad)"></p></div>`;
   document.body.append(d);
   $('#appAuthGo').onclick = async () => {
+    if (!window.firebase || !firebase.apps.length) return;
     const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
     try { const r = await firebase.auth().signInWithPopup(p); if (!appHandoff(r)) $('#appAuthErr').textContent = 'Google no devolvió el acceso. Prueba otra vez.'; }
     catch (e) { if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) { try { await firebase.auth().signInWithRedirect(p); } catch (e2) { $('#appAuthErr').textContent = fbMsg(e2); } } else $('#appAuthErr').textContent = fbMsg(e); }
@@ -2340,5 +2342,5 @@ if (alias[h0]) prTab = h0;
 $$('main > section').forEach(s => s.hidden = s.id !== 'v-' + view);
 setLang(S.lang);
 /* La bienvenida sale una sola vez: quien ya tiene palabras o actividad no la vuelve a ver, y cerrarla también cuenta. */
-if (!S.setup) { if (Object.keys(S.srs || {}).length || Object.keys(S.log || {}).length) { S.setup = true; save(); } else setTimeout(() => { openSettings(); S.setup = true; save(); }, 300); }
+if (!S.setup && !APPAUTH) { if (Object.keys(S.srs || {}).length || Object.keys(S.log || {}).length) { S.setup = true; save(); } else setTimeout(() => { openSettings(); S.setup = true; save(); }, 300); }
 }
