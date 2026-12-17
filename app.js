@@ -2175,6 +2175,7 @@ function mergeState(a, b) {
   for (const d in (b.log || {})) { const o = out.log[d] = out.log[d] || {}; for (const k in b.log[d]) if (typeof b.log[d][k] === 'number') o[k] = Math.max(o[k] || 0, b.log[d][k]); }
   for (const f of ['mn', 'notes', 'mean', 'gram', 'tones', 'best']) if (b[f]) { out[f] = out[f] || {}; for (const k in b[f]) if (out[f][k] === undefined || out[f][k] === '') out[f][k] = b[f][k]; }
   if (b.ai) { out.ai = out.ai || {}; for (const k of ['groqKey', 'geminiKey']) if (!out.ai[k] && b.ai[k]) out.ai[k] = b.ai[k]; }
+  out.setup = !!(a.setup || b.setup);
   out.t = Math.max(a.t || 0, b.t || 0);
   return out;
 }
@@ -2291,5 +2292,6 @@ view = NAV.some(n => n[0] === (alias[h0] || h0)) ? (alias[h0] || h0) : 'hoy';
 if (alias[h0]) prTab = h0;
 $$('main > section').forEach(s => s.hidden = s.id !== 'v-' + view);
 setLang(S.lang);
-if (!S.setup) setTimeout(() => openSettings(), 300);
+/* La bienvenida sale una sola vez: quien ya tiene palabras o actividad no la vuelve a ver, y cerrarla también cuenta. */
+if (!S.setup) { if (Object.keys(S.srs || {}).length || Object.keys(S.log || {}).length) { S.setup = true; save(); } else setTimeout(() => { openSettings(); S.setup = true; save(); }, 300); }
 }
