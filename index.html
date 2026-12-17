@@ -331,7 +331,8 @@ dialog .in{padding:22px;max-height:88vh;overflow:auto}
 .rb rt{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:max(11px,.3em);font-weight:650;line-height:1.15;letter-spacing:0;padding:0 .18em .08em;text-transform:none}
 .bigh .rb rt{font-size:.21em}
 .rbs{line-height:2.1}
-.rbs mark{padding:0 .05em}
+.rbs mark{padding:0;background:none;box-shadow:none}
+.rbs mark ruby{background:color-mix(in srgb,var(--red) 16%,transparent);box-shadow:inset 0 -2px 0 var(--red);border-radius:5px}
 .rbs ruby{display:inline-flex;flex-direction:column-reverse;align-items:center;margin:0 .03em}
 .rbs rt{display:block;line-height:1.1;padding:0 .12em .1em}
 .paper .herohz{font-size:min(84px,19vw);line-height:1.15;text-align:center;margin:6px 0 2px}
