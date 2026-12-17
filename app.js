@@ -229,11 +229,13 @@ function voiceFor(lang) {
    Chrome no pide el "foco de audio" para la voz del sistema (speechSynthesis) y para sonidos muy cortos casi no se nota.
    Un sonido inaudible y corto, en bucle mientras Bambú habla, hace que Chrome pida foco "transitorio" y Android baje la música en vez de pausarla.
    Al terminar se destruye el reproductor, porque pausarlo no suelta el foco. */
+const NATIVE = window.BambuAndroid || null;
 let duckEl = null, duckUrl = null, duckT = 0, duckW = 0;
-const duckOk = () => /Android/i.test(navigator.userAgent) && S.voice.duck !== false;
+const duckOk = () => (NATIVE || /Android/i.test(navigator.userAgent)) && S.voice.duck !== false;
 function duckOn(maxMs) {
   if (!duckOk()) return false;
   clearTimeout(duckT); clearTimeout(duckW);
+  if (NATIVE) { try { NATIVE.duck(true); duckEl = true; } catch (e) { return false; } duckW = setTimeout(() => duckOff(0), maxMs || 15000); return true; }
   try {
     if (!duckUrl) { const n = 8000, p = new Int16Array(n); for (let i = 0; i < n; i++) p[i] = i & 1 ? 1 : -1; duckUrl = URL.createObjectURL(pcmToWav(new Uint8Array(p.buffer), 8000)); }
     if (!duckEl) { duckEl = new Audio(); duckEl.loop = true; duckEl.src = duckUrl; const pp = duckEl.play(); if (pp && pp.catch) pp.catch(() => {}); }
@@ -243,9 +245,14 @@ function duckOn(maxMs) {
 }
 function duckOff(ms) {
   clearTimeout(duckT);
-  duckT = setTimeout(() => { clearTimeout(duckW); const e = duckEl; duckEl = null; if (!e) return; try { e.pause(); e.removeAttribute('src'); e.load(); } catch (x) {} }, ms || 0);
+  duckT = setTimeout(() => { clearTimeout(duckW); const e = duckEl; duckEl = null; if (!e) return; if (NATIVE) { try { NATIVE.duck(false); } catch (x) {} return; } try { e.pause(); e.removeAttribute('src'); e.load(); } catch (x) {} }, ms || 0);
 }
 function deviceSpeak(text, lang, slow) {
+  if (NATIVE && NATIVE.speak) {
+    let ok = false; try { ok = NATIVE.speak(String(text), lang === 'zh' ? 'zh-CN' : 'en-US', (slow ? 0.6 : 1) * S.voice.rate, S.voice.duck !== false); } catch (e) {}
+    if (!ok) toast(lang === 'zh' ? 'Tu celular no tiene voz china. Instálala en Ajustes del sistema → Idioma → Texto a voz.' : 'Tu celular no tiene voz en inglés para leer esto.', 5000);
+    return;
+  }
   if (!('speechSynthesis' in window)) { toast('Este navegador no puede leer en voz alta.'); return; }
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
@@ -259,7 +266,7 @@ function deviceSpeak(text, lang, slow) {
 const ACMN_URL = 'https://raw.githubusercontent.com/hugolpz/audio-cmn/master/64k/hsk/cmn-';
 const REMOTE_AUDIO = () => !/claude|claudeusercontent/.test(location.hostname);
 let curAud = null, spTok = 0;
-function stopAudio() { duckOff(500); try { speechSynthesis.cancel(); } catch (e) {} try { if (curAud) curAud.pause(); } catch (e) {} try { if (exAudio) exAudio.pause(); } catch (e) {} }
+function stopAudio() { duckOff(500); if (NATIVE && NATIVE.stopSpeak) try { NATIVE.stopSpeak(); } catch (e) {} try { speechSynthesis.cancel(); } catch (e) {} try { if (curAud) curAud.pause(); } catch (e) {} try { if (exAudio) exAudio.pause(); } catch (e) {} }
 function playURL(url, rate) {
   return new Promise((res, rej) => {
     const a = new Audio(); curAud = a; a.preload = 'auto';
@@ -2099,7 +2106,7 @@ function openSettings(focus) {
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
   <details class="about" style="margin-top:16px"><summary>Acerca de Bambú y créditos</summary><p class="xs mute" style="margin-top:8px">Tu progreso y tus claves se guardan solo en este navegador. Listas: tus planes de estudio de chino (HSK 3.0) e inglés, y NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips). Diccionario: CC-CEDICT (CC BY-SA 4.0, MDBG). Trazos: Make Me a Hanzi y hanzi-writer (Arphic Public License, LGPL y MIT). Ejemplos HSK con audio: hsk-sentences-audio (CC BY-SA 4.0). Grabaciones de palabras chinas: Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez). Audio de palabras inglesas: Free Dictionary API.</p></details>
   <div class="row" style="margin-top:18px"><button class="btn pri" id="ssave">Guardar</button></div>
-  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 28</p>`;
+  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 29</p>`;
   const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" list="smlist" value="${esc(a.groqModel)}"><datalist id="smlist">${GROQ_PREF.map(m => `<option value="${m}">`).join('')}</datalist><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys. Si un modelo deja de existir, Bambú elige solo otro de tu cuenta.</p>`
     : p === 'gemini' ? `<label for="sk">Clave de Gemini</label><input type="password" id="sk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.geminiModel)}"><p class="small mute">Crea tu clave gratis en aistudio.google.com → Get API key.</p>`
     : `<label for="sk">Dirección de Ollama</label><input type="text" id="sk" value="${esc(a.ollamaUrl)}"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.ollamaModel)}"><p class="small mute">Instala Ollama, ejecuta <span class="kbd">ollama pull qwen2.5:7b</span> y permite el navegador con <span class="kbd">OLLAMA_ORIGINS=*</span> (ver README). Solo funciona en tu propia computadora.</p>`; };
@@ -2234,7 +2241,8 @@ async function fbInit() {
   const c = fbCfg(); if (!c) return;
   try { await loadScript('fb-app.js'); await loadScript('fb-auth.js'); } catch (e) { fbErr = 'No pude cargar el inicio de sesión.'; return; }
   if (!firebase.apps.length) firebase.initializeApp(c);
-  try { await firebase.auth().getRedirectResult(); } catch (e) { fbErr = fbMsg(e); }
+  if (APPAUTH) showAppAuth();
+  try { const rr = await firebase.auth().getRedirectResult(); if (APPAUTH && rr && rr.user) appHandoff(rr); } catch (e) { fbErr = fbMsg(e); }
   firebase.auth().onAuthStateChanged(u => { fbUser = u; fbReady = true; drawSync(); if (u) fbSync(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fbSync(); });
   setInterval(() => { if (document.visibilityState === 'visible') fbSync(); }, 90e3);
@@ -2246,7 +2254,33 @@ function fbMsg(e) {
   if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return '';
   return (e && e.message) || 'No pude iniciar sesión.';
 }
+const APPAUTH = /[?&]appauth=1/.test(location.search) && !NATIVE;
+function appHandoff(r) {
+  const c = r && (r.credential || (firebase.auth.GoogleAuthProvider.credentialFromResult && firebase.auth.GoogleAuthProvider.credentialFromResult(r)));
+  const t = c && c.idToken; if (!t) return false;
+  const box = $('#appAuth'); if (box) box.querySelector('p').textContent = 'Listo. Volviendo a la app…';
+  location.href = 'intent://auth#Intent;scheme=bambu;package=app.bambu.zhu;S.t=' + encodeURIComponent(t) + ';end';
+  return true;
+}
+function showAppAuth() {
+  const d = document.createElement('div'); d.id = 'appAuth';
+  d.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--bg)';
+  d.innerHTML = `<div class="card" style="max-width:420px;text-align:center"><h2 style="margin-top:0">Conectar la app de Bambú</h2><p class="mute">Entra con tu cuenta de Google y la app quedará sincronizada con esta página.</p><button class="btn pri" id="appAuthGo">Entrar con Google</button><p class="small" id="appAuthErr" style="color:var(--bad)"></p></div>`;
+  document.body.append(d);
+  $('#appAuthGo').onclick = async () => {
+    const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+    try { const r = await firebase.auth().signInWithPopup(p); if (!appHandoff(r)) $('#appAuthErr').textContent = 'Google no devolvió el acceso. Prueba otra vez.'; }
+    catch (e) { if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) { try { await firebase.auth().signInWithRedirect(p); } catch (e2) { $('#appAuthErr').textContent = fbMsg(e2); } } else $('#appAuthErr').textContent = fbMsg(e); }
+  };
+}
+window.bambuNativeAuth = async tok => {
+  for (let i = 0; i < 100 && !(window.firebase && firebase.apps && firebase.apps.length); i++) await new Promise(r => setTimeout(r, 100));
+  try { await firebase.auth().signInWithCredential(firebase.auth.GoogleAuthProvider.credential(tok)); fbErr = ''; toast('Listo, la app quedó conectada a tu cuenta.'); }
+  catch (e) { fbErr = fbMsg(e); }
+  drawSync();
+};
 async function fbLogin() {
+  if (NATIVE && NATIVE.openUrl) { NATIVE.openUrl(location.origin + location.pathname + '?appauth=1'); fbErr = ''; toast('Se abrió Chrome: entra con Google ahí y vuelves solo a la app.', 5000); return; }
   const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
   try { await firebase.auth().signInWithPopup(p); }
   catch (e) { if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) { try { await firebase.auth().signInWithRedirect(p); } catch (e2) { fbErr = fbMsg(e2); } } else fbErr = fbMsg(e); }

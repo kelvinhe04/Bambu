@@ -1,0 +1,40 @@
+name: App de Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Compilar el APK
+        working-directory: android
+        env:
+          VCODE: ${{ github.run_number }}
+        run: |
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Bambu.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bambu-apk
+          path: ${{ runner.temp }}/Bambu.apk
+      - name: Publicar el APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --title "Bambú para Android" --notes "Descarga Bambu.apk desde el celular e instálalo."
+          gh release upload android "$RUNNER_TEMP/Bambu.apk" --clobber

@@ -1,0 +1,23 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'app.bambu.zhu'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'app.bambu.zhu'
+        minSdk 26
+        targetSdk 34
+        versionCode((System.getenv('VCODE') ?: '1') as int)
+        versionName '1.0.' + (System.getenv('VCODE') ?: '1')
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
