@@ -225,23 +225,47 @@ function voiceFor(lang) {
   const sc = v => (NICE_VOICE.test(v.name) ? 10 : 0) + (lg(v).startsWith(lang === 'zh' ? 'zh-cn' : 'en-us') ? 3 : 0) + (v.localService ? 0 : 1);
   return ok.slice().sort((a, b) => sc(b) - sc(a))[0] || null;
 }
+/* Bajar la música de otras apps mientras Bambú habla (Android).
+   Chrome no pide el "foco de audio" para la voz del sistema (speechSynthesis) y para sonidos muy cortos casi no se nota.
+   Un sonido inaudible y corto, en bucle mientras Bambú habla, hace que Chrome pida foco "transitorio" y Android baje la música en vez de pausarla.
+   Al terminar se destruye el reproductor, porque pausarlo no suelta el foco. */
+let duckEl = null, duckUrl = null, duckT = 0, duckW = 0;
+const duckOk = () => /Android/i.test(navigator.userAgent) && S.voice.duck !== false;
+function duckOn(maxMs) {
+  if (!duckOk()) return false;
+  clearTimeout(duckT); clearTimeout(duckW);
+  try {
+    if (!duckUrl) { const n = 8000, p = new Int16Array(n); for (let i = 0; i < n; i++) p[i] = i & 1 ? 1 : -1; duckUrl = URL.createObjectURL(pcmToWav(new Uint8Array(p.buffer), 8000)); }
+    if (!duckEl) { duckEl = new Audio(); duckEl.loop = true; duckEl.src = duckUrl; const pp = duckEl.play(); if (pp && pp.catch) pp.catch(() => {}); }
+  } catch (e) { return false; }
+  duckW = setTimeout(() => duckOff(0), maxMs || 15000);
+  return true;
+}
+function duckOff(ms) {
+  clearTimeout(duckT);
+  duckT = setTimeout(() => { clearTimeout(duckW); const e = duckEl; duckEl = null; if (!e) return; try { e.pause(); e.removeAttribute('src'); e.load(); } catch (x) {} }, ms || 0);
+}
 function deviceSpeak(text, lang, slow) {
   if (!('speechSynthesis' in window)) { toast('Este navegador no puede leer en voz alta.'); return; }
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   const v = voiceFor(lang); if (v) u.voice = v; else if (lang === 'zh') toast('No encontré una voz china en tu dispositivo. Instala "Chino (China)" en los ajustes de voz del sistema.', 5000);
   u.lang = lang === 'zh' ? 'zh-CN' : 'en-US'; u.rate = (slow ? 0.6 : 1) * S.voice.rate;
-  speechSynthesis.speak(u);
+  const tk = spTok, ducking = duckOn(Math.max(8000, text.length * (lang === 'zh' ? 450 : 120) / u.rate + 3000));
+  if (!ducking) { speechSynthesis.speak(u); return; }
+  u.onend = u.onerror = () => { if (tk === spTok) duckOff(400); };
+  setTimeout(() => { if (tk === spTok) speechSynthesis.speak(u); else duckOff(400); }, 350);
 }
 const ACMN_URL = 'https://raw.githubusercontent.com/hugolpz/audio-cmn/master/64k/hsk/cmn-';
 const REMOTE_AUDIO = () => !/claude|claudeusercontent/.test(location.hostname);
 let curAud = null, spTok = 0;
-function stopAudio() { try { speechSynthesis.cancel(); } catch (e) {} try { if (curAud) curAud.pause(); } catch (e) {} try { if (exAudio) exAudio.pause(); } catch (e) {} }
+function stopAudio() { duckOff(500); try { speechSynthesis.cancel(); } catch (e) {} try { if (curAud) curAud.pause(); } catch (e) {} try { if (exAudio) exAudio.pause(); } catch (e) {} }
 function playURL(url, rate) {
   return new Promise((res, rej) => {
     const a = new Audio(); curAud = a; a.preload = 'auto';
     try { a.preservesPitch = true; } catch (e) {}
-    a.onplaying = () => res(a); a.onerror = () => rej(new Error('audio'));
+    const dk = duckOn(20000); if (dk) { a.onended = () => { if (curAud === a) duckOff(400); }; a.onpause = () => { if (curAud === a) duckOff(500); }; }
+    a.onplaying = () => res(a); a.onerror = () => { if (dk) duckOff(0); rej(new Error('audio')); };
     a.src = url; a.playbackRate = rate || 1;
     a.play().catch(rej);
   });
@@ -2061,6 +2085,7 @@ function openSettings(focus) {
   <label for="srate">Velocidad de lectura: <span id="sratev">${S.voice.rate}</span></label><input type="range" id="srate" min="0.6" max="1.2" step="0.05" value="${S.voice.rate}" style="width:100%">
   <h3 style="margin-top:16px">Práctica</h3>
   <label style="display:flex;gap:10px;align-items:flex-start;font-weight:600"><input type="checkbox" id="src" ${recallOn() ? 'checked' : ''} style="width:auto;margin-top:3px"> Escribir la palabra y su significado de memoria antes de pasarla</label>
+  ${/Android/i.test(navigator.userAgent) ? `<label style="display:flex;gap:10px;align-items:flex-start;font-weight:600;margin-top:10px"><input type="checkbox" id="sduck" ${S.voice.duck !== false ? 'checked' : ''} style="width:auto;margin-top:3px"> Bajar la música de otras apps mientras Bambú habla</label>` : ''}
   <p class="small mute">En Aprender y en Repasar escribes la palabra (caracteres o pinyin con tonos; en inglés, la palabra) y luego qué significa. Si fallas, cuenta como “Otra vez”.</p>
   <h3 style="margin-top:16px">Mis palabras</h3>
   <label for="smy">Palabras de tu lista por día</label><select id="smy">${[0, 3, 5, 8, 10, 15, 20].map(n => `<option value="${n}" ${n === myPerDay() ? 'selected' : ''}>${n ? n + ' por idioma' : 'Ninguna'}</option>`).join('')}</select>
@@ -2081,6 +2106,7 @@ function openSettings(focus) {
   const keep = () => { try { collect(); collectV(); save(); } catch (er) {} };
   $('#dlgin').addEventListener('input', ev => { if (ev.target && ['sk', 'sm', 'sgk'].includes(ev.target.id)) keep(); });
   $('#src').onchange = ev => { S.recall = ev.target.checked; if (rv) rv.cur = null; save(); };
+  const sdk = $('#sduck'); if (sdk) sdk.onchange = ev => { S.voice.duck = ev.target.checked; if (!ev.target.checked) duckOff(0); save(); };
   $('#srate').oninput = ev => $('#sratev').textContent = ev.target.value;
   const gk0 = a.geminiKey;
   const collectV = () => { S.voice.engine = $('#sveng').value; S.voice.zhV = $('#svzh').value; S.voice.enV = $('#sven').value; S.voice.gVoice = $('#sgv').value; const g = $('#sgk').value.trim(); if (g !== gk0) a.geminiKey = g; ttsWarned = false; };
