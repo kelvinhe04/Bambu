@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Con el celular en modo oscuro, la página ve "prefers-color-scheme: dark" y el tema automático de Bambú se pone oscuro. -->
+    <style name="Bambu" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#0C0C0E</item>
+        <item name="android:navigationBarColor">#0C0C0E</item>
+        <item name="android:windowBackground">@color/bambu_night_bg</item>
+    </style>
+</resources>

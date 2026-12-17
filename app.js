@@ -605,8 +605,9 @@ function applyTheme() {
   const name = { auto: 'Tema automático', light: 'Tema claro', dark: 'Tema oscuro' }[S.theme];
   $$('.themeLbl').forEach(e => e.textContent = name);
   $$('[data-act="theme"] svg').forEach(s => s.outerHTML = ic({ auto: 'auto', light: 'sun', dark: 'moon' }[S.theme]));
+  if (NATIVE && NATIVE.setBars) try { NATIVE.setBars(S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)); } catch (e) {}
 }
-function cycleTheme() { S.theme = { auto: 'light', light: 'dark', dark: 'auto' }[S.theme] || 'auto'; save(); applyTheme(); render(); }
+function cycleTheme() { S.theme = { auto: 'light', light: 'dark', dark: 'auto' }[S.theme] || 'auto'; S.themeT = Date.now(); save(); applyTheme(); render(); }
 
 /* ===== Navegación ===== */
 const NAV = [['hoy', 'Hoy', 'home'], ['aprender', 'Aprender', 'book'], ['repasar', 'Repasar', 'repeat'], ['practicar', 'Practicar', 'brush'], ['gramatica', 'Gramática', 'layers'], ['libro', 'Libro HSK', 'lib'], ['mias', 'Mis palabras', 'bookmark'], ['tutor', 'Tutor IA', 'spark'], ['examen', 'Exámenes', 'award'], ['progreso', 'Progreso', 'chart']];
@@ -2111,7 +2112,7 @@ function openSettings(focus) {
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
   <details class="about" style="margin-top:16px"><summary>Acerca de Bambú y créditos</summary><p class="xs mute" style="margin-top:8px">Tu progreso y tus claves se guardan solo en este navegador. Listas: tus planes de estudio de chino (HSK 3.0) e inglés, y NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips). Diccionario: CC-CEDICT (CC BY-SA 4.0, MDBG). Trazos: Make Me a Hanzi y hanzi-writer (Arphic Public License, LGPL y MIT). Ejemplos HSK con audio: hsk-sentences-audio (CC BY-SA 4.0). Grabaciones de palabras chinas: Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez). Audio de palabras inglesas: Free Dictionary API.</p></details>
   <div class="row" style="margin-top:18px"><button class="btn pri" id="ssave">Guardar</button></div>
-  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 39</p>`;
+  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 40</p>`;
   const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" list="smlist" value="${esc(a.groqModel)}"><datalist id="smlist">${GROQ_PREF.map(m => `<option value="${m}">`).join('')}</datalist><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys. Si un modelo deja de existir, Bambú elige solo otro de tu cuenta.</p>`
     : p === 'gemini' ? `<label for="sk">Clave de Gemini</label><input type="password" id="sk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.geminiModel)}"><p class="small mute">Crea tu clave gratis en aistudio.google.com → Get API key.</p>`
     : `<label for="sk">Dirección de Ollama</label><input type="text" id="sk" value="${esc(a.ollamaUrl)}"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.ollamaModel)}"><p class="small mute">Instala Ollama, ejecuta <span class="kbd">ollama pull qwen2.5:7b</span> y permite el navegador con <span class="kbd">OLLAMA_ORIGINS=*</span> (ver README). Solo funciona en tu propia computadora.</p>`; };
@@ -2147,7 +2148,7 @@ function openSettings(focus) {
     if ($('#szl').value !== S.tracks.zh.level) { S.tracks.zh.level = $('#szl').value; S.tracks.zh.day = 1; } else S.tracks.zh.day = Math.max(1, +$('#szd').value || 1);
     if ($('#sel').value !== S.tracks.en.level) { S.tracks.en.level = $('#sel').value; S.tracks.en.day = 1; } else S.tracks.en.day = Math.max(1, +$('#sed').value || 1);
     reDay(S.tracks.zh, zp); reDay(S.tracks.en, ep);
-    S.exam.zh = $('#sze').value; S.exam.en = $('#see').value; S.myPer = +$('#smy').value; S.voice.rate = +$('#srate').value; S.theme = $('#sth').value; applyTheme(); exTab = null;
+    S.exam.zh = $('#sze').value; S.exam.en = $('#see').value; S.myPer = +$('#smy').value; S.voice.rate = +$('#srate').value; if (S.theme !== $('#sth').value) { S.theme = $('#sth').value; S.themeT = Date.now(); } applyTheme(); exTab = null;
     S.setup = true; save(); close(); toast('Guardado.'); render();
   };
   drawSync();
@@ -2178,6 +2179,7 @@ function adoptState(j) {
   for (const k of ['tracks','ai','voice','exam','custom','tones','best','mn','mean']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
   S.tracks.zh = Object.assign({}, DEF.tracks.zh, S.tracks.zh); S.tracks.en = Object.assign({}, DEF.tracks.en, S.tracks.en);
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  try { applyTheme(); } catch (e) {}
 }
 /* Une dos copias: manda la más reciente y la otra solo agrega lo que le falta */
 function mergeState(a, b) {
@@ -2189,6 +2191,7 @@ function mergeState(a, b) {
   for (const d in (b.log || {})) { const o = out.log[d] = out.log[d] || {}; for (const k in b.log[d]) if (typeof b.log[d][k] === 'number') o[k] = Math.max(o[k] || 0, b.log[d][k]); }
   for (const f of ['mn', 'notes', 'mean', 'gram', 'tones', 'best']) if (b[f]) { out[f] = out[f] || {}; for (const k in b[f]) if (out[f][k] === undefined || out[f][k] === '') out[f][k] = b[f][k]; }
   if (b.ai) { out.ai = out.ai || {}; for (const k of ['groqKey', 'geminiKey']) if (!out.ai[k] && b.ai[k]) out.ai[k] = b.ai[k]; }
+  if ((b.themeT || 0) > (out.themeT || 0)) { out.theme = b.theme; out.themeT = b.themeT; }
   out.setup = !!(a.setup || b.setup);
   out.t = Math.max(a.t || 0, b.t || 0);
   return out;
@@ -2336,6 +2339,7 @@ if ('serviceWorker' in navigator && !inClaude() && (location.protocol === 'https
 /* ===== Inicio ===== */
 if (S.exam.en === 'IELTS') S.exam.en = 'IELTS Academic';
 applyTheme();
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.theme === 'auto') applyTheme(); }); } catch (e) {}
 const h0 = (location.hash || '').slice(1), alias = { trazos: 'practicar', hablar: 'practicar' };
 view = NAV.some(n => n[0] === (alias[h0] || h0)) ? (alias[h0] || h0) : 'hoy';
 if (alias[h0]) prTab = h0;

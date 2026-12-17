@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.webkit.JavascriptInterface;
@@ -243,6 +244,19 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void openUrl(String url) {
             ui.post(() -> openOutside(url));
+        }
+
+        /** Colores de las barras del sistema según el tema que se ve en Bambú. */
+        @JavascriptInterface
+        public void setBars(boolean dark) {
+            ui.post(() -> {
+                getWindow().setStatusBarColor(dark ? 0xFF0C0C0E : 0xFFC8102E);
+                getWindow().setNavigationBarColor(dark ? 0xFF0C0C0E : 0xFFFFFFFF);
+                View d = getWindow().getDecorView();
+                int f = d.getSystemUiVisibility();
+                f = dark ? (f & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) : (f | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                d.setSystemUiVisibility(f & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+            });
         }
     }
 }
