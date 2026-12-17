@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
                 focused = true;
             }
         } else {
-            ui.postDelayed(release, 700);
+            ui.postDelayed(release, 150);
         }
     }
 
@@ -230,7 +230,7 @@ public class MainActivity extends Activity {
                 tts.setLanguage(loc);
                 tts.setSpeechRate(Math.max(0.3f, Math.min(2f, rate)));
                 if (lower) { ttsDuck = true; updateFocus(); }
-                ui.postDelayed(() -> tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bambu"), lower ? 300 : 0);
+                ui.postDelayed(() -> tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bambu"), lower ? 150 : 0);
             });
             return true;
         }
