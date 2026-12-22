@@ -73,9 +73,22 @@ function levelName(lang, lv) { if (isBookLv(lv)) return lessonName(lv); return (
 const MARKS = {'ā':['a',1],'á':['a',2],'ǎ':['a',3],'à':['a',4],'ē':['e',1],'é':['e',2],'ě':['e',3],'è':['e',4],'ī':['i',1],'í':['i',2],'ǐ':['i',3],'ì':['i',4],'ō':['o',1],'ó':['o',2],'ǒ':['o',3],'ò':['o',4],'ū':['u',1],'ú':['u',2],'ǔ':['u',3],'ù':['u',4],'ǖ':['v',1],'ǘ':['v',2],'ǚ':['v',3],'ǜ':['v',4],'ü':['v',0]};
 function sylInfo(s) { let tone = 5, base = ''; for (const ch of s.toLowerCase()) { const m = MARKS[ch]; if (m) { base += m[0]; if (m[1]) tone = m[1]; } else base += ch; } return { base, tone }; }
 function pyHTML(py) { return '<span class="py">' + py.split(/\s+/).filter(Boolean).map(s => '<span class="t' + sylInfo(s).tone + '">' + esc(s) + '</span>').join(' ') + '</span>'; }
+/* Reparte el pinyin sobre los caracteres. Con el erhua (玩儿 = wánr) una sílaba cubre dos caracteres: 玩 lleva wán y 儿 lleva r */
+function sylAlign(hans, py) {
+  const syl = String(py || '').split(/\s+/).filter(Boolean);
+  if (!syl.length) return null;
+  if (hans.length === syl.length) return syl;
+  const out = []; let k = 0;
+  for (let j = 0; j < hans.length; j++) {
+    const prev = out[out.length - 1];
+    if (hans[j] === '儿' && prev && /r$/i.test(prev) && !/^[eēéěè]r$/i.test(prev) && syl.length - k < hans.length - j) { out[out.length - 1] = prev.slice(0, -1); out.push('r'); continue; }
+    if (k >= syl.length) return null; out.push(syl[k++]);
+  }
+  return k === syl.length ? out : null;
+}
 function rubyHTML(h, py, hl) {
-  const syl = String(py || '').split(/\s+/).filter(Boolean), ch = [...String(h || '')];
-  if (!syl.length || ch.filter(isHan).length !== syl.length) return null;
+  const ch = [...String(h || '')], syl = sylAlign(ch.filter(isHan), py);
+  if (!syl) return null;
   let i0 = -1, i1 = -1; if (hl) { const k = findIn(h, hl, 'zh'); if (k >= 0) { i0 = [...h.slice(0, k)].length; i1 = i0 + [...hl].length; } }
   let k = 0, out = '';
   ch.forEach((c, i) => { if (i === i0) out += '<mark>'; out += isHan(c) ? `<ruby>${esc(c)}<rt class="t${sylInfo(syl[k]).tone}">${esc(syl[k++])}</rt></ruby>` : esc(c); if (i === i1 - 1) out += '</mark>'; });
@@ -2143,7 +2156,7 @@ function openSettings(focus) {
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
   <details class="about" style="margin-top:16px"><summary>Acerca de Bambú y créditos</summary><p class="xs mute" style="margin-top:8px">Tu progreso y tus claves se guardan solo en este navegador. Listas: tus planes de estudio de chino (HSK 3.0) e inglés, y NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips). Diccionario: CC-CEDICT (CC BY-SA 4.0, MDBG). Trazos: Make Me a Hanzi y hanzi-writer (Arphic Public License, LGPL y MIT). Ejemplos HSK con audio: hsk-sentences-audio (CC BY-SA 4.0). Grabaciones de palabras chinas: Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez). Audio de palabras inglesas: Free Dictionary API.</p></details>
   <div class="row" style="margin-top:18px"><button class="btn pri" id="ssave">Guardar</button></div>
-  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 42</p>`;
+  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 43</p>`;
   const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" list="smlist" value="${esc(a.groqModel)}"><datalist id="smlist">${GROQ_PREF.map(m => `<option value="${m}">`).join('')}</datalist><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys. Si un modelo deja de existir, Bambú elige solo otro de tu cuenta.</p>`
     : p === 'gemini' ? `<label for="sk">Clave de Gemini</label><input type="password" id="sk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.geminiModel)}"><p class="small mute">Crea tu clave gratis en aistudio.google.com → Get API key.</p>`
     : `<label for="sk">Dirección de Ollama</label><input type="text" id="sk" value="${esc(a.ollamaUrl)}"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.ollamaModel)}"><p class="small mute">Instala Ollama, ejecuta <span class="kbd">ollama pull qwen2.5:7b</span> y permite el navegador con <span class="kbd">OLLAMA_ORIGINS=*</span> (ver README). Solo funciona en tu propia computadora.</p>`; };
