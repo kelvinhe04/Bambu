@@ -1714,19 +1714,49 @@ function drawAdd() {
     ad.saved.push(...gs.map(x => x.h)); toast(gs.length === 1 ? 'Guardada con su frase. Ya está en Repasar.' : gs.length + ' palabras guardadas con su frase. Ya están en Repasar.');
     Object.assign(ad, { text: '', toks: [], sel: new Set(), edit: {}, st: '', charMode: false, whole: false }); const tx = $('#fzText'); if (tx) tx.value = ''; drawAdd(); renderNav(); setTimeout(() => $('#fzText') && $('#fzText').focus(), 30);
   };
-  const ab = $('#fzAI'); if (ab) ab.onclick = async () => {
-    const gs = adGroups(); if (!gs.length || ad.busy) return; ad.busy = true; ab.disabled = true; $('#fzOut').innerHTML = SHIM;
-    const ask = L === 'zh'
-      ? `Frase: "${ad.text}". Palabras: ${gs.map(x => x.h).join(', ')}. Devuelve SOLO JSON: {"translation":"traducción natural de la frase al español","words":[{"word":"…","pinyin":"pinyin con tildes según el contexto","meaning":"significado en español en ESTA frase, máximo 8 palabras"}]}`
-      : `Sentence: "${ad.text}". Words: ${gs.map(x => x.h).join(', ')}. Return ONLY JSON: {"translation":"traducción natural al español","words":[{"word":"…","meaning":"significado en español en ESTA frase, máximo 8 palabras"}]}`;
-    try {
-      const t = await ai([{ role: 'user', content: ask }], 'Eres un diccionario preciso. Responde solo con JSON válido, sin texto extra.');
-      const j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
-      for (const x of j.words || []) { const g = gs.find(y => y.h === x.word) || gs[(j.words || []).indexOf(x)]; if (!g) continue; ad.edit[g.h] = { py: x.pinyin ? numToMarks(x.pinyin) : g.py, m: x.meaning || g.m }; }
-      if (j.translation && !ad.st) ad.st = j.translation;
-      ad.busy = false; drawAdd();
-    } catch (er) { ad.busy = false; ab.disabled = false; $('#fzOut').innerHTML = `<p class="small" style="color:var(--red)">${esc(er.message || 'No pude completar con IA.')}</p>`; }
-  };
+  const ab = $('#fzAI'); if (ab) ab.onclick = () => adFill(false);
+  /* Con la IA configurada, lo que falta se llena solo: significado de las palabras que no están en el diccionario y la traducción de la frase */
+  clearTimeout(adAutoT);
+  if (!noAI && groups.length && !ad.busy && (groups.some(g => !String(g.m || '').trim()) || !ad.st.trim())) {
+    const key = ad.lang + '|' + ad.text + '|' + groups.map(g => g.h).join('|');
+    if (ad.autoKey !== key) adAutoT = setTimeout(() => { if ($('#dlg').open && $('#fzAI') && ad.autoKey !== key) { ad.autoKey = key; adFill(true); } }, 900);
+  }
+}
+let adAutoT = 0;
+async function adFill(auto) {
+  const L = ad.lang, gs = adGroups(), ab = $('#fzAI'), out = $('#fzOut');
+  if (!gs.length || ad.busy) return; ad.busy = true; if (ab) ab.disabled = true;
+  if (out) out.innerHTML = auto ? '<p class="small mute" style="margin:0">Completando con IA…</p>' : SHIM;
+  const text = ad.text, ask = L === 'zh'
+    ? `Frase: "${text}". Palabras: ${gs.map(x => x.h).join(', ')}. Devuelve SOLO JSON: {"translation":"traducción natural de la frase al español","words":[{"word":"…","pinyin":"pinyin con tildes según el contexto","meaning":"significado en español en ESTA frase, máximo 8 palabras"}]}`
+    : `Sentence: "${text}". Words: ${gs.map(x => x.h).join(', ')}. Return ONLY JSON: {"translation":"traducción natural al español","words":[{"word":"…","meaning":"significado en español en ESTA frase, máximo 8 palabras"}]}`;
+  try {
+    const t = await ai([{ role: 'user', content: ask }], 'Eres un diccionario preciso. Responde solo con JSON válido, sin texto extra.');
+    const j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+    ad.busy = false;
+    if (ad.text !== text || ad.lang !== L || !$('#dlg').open || !$('#fzDyn')) return;
+    const ae = document.activeElement;
+    for (const x of j.words || []) {
+      const g = gs.find(y => y.h === x.word) || gs[(j.words || []).indexOf(x)]; if (!g) continue;
+      const py = x.pinyin ? numToMarks(x.pinyin) : g.py, m = x.meaning || g.m;
+      if (!auto) { ad.edit[g.h] = { py, m }; continue; }
+      /* Solo rellena lo vacío: lo que ya escribiste o vino del diccionario se queda */
+      const e = Object.assign({ py: g.py, m: g.m }, ad.edit[g.h]);
+      if (!String(e.m || '').trim()) e.m = m;
+      if (!String(e.py || '').trim() && L === 'zh') e.py = py;
+      ad.edit[g.h] = e;
+    }
+    if (j.translation && !ad.st.trim()) ad.st = j.translation;
+    if (auto && ae && ae.closest && ae.closest('#fzDyn') && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) {
+      /* No te quita el cursor si estás escribiendo: pone el texto en los campos vacíos sin redibujar */
+      $$('.fzrow').forEach(row => { const g = adGroups()[+row.dataset.k]; if (!g) return; $$('[data-f]', row).forEach(inp => { if (inp !== ae && !inp.value.trim()) inp.value = g[inp.dataset.f] || ''; }); });
+      const st = $('#fzSt'); if (st && st !== ae && !st.value.trim()) st.value = ad.st;
+      if (ab) ab.disabled = false; const o = $('#fzOut'); if (o) o.innerHTML = '';
+    } else drawAdd();
+  } catch (er) {
+    ad.busy = false; const b = $('#fzAI'); if (b) b.disabled = false;
+    const o = $('#fzOut'); if (o) o.innerHTML = `<p class="small" style="color:var(--red)">${esc(er.message || 'No pude completar con IA.')}${auto ? ' Puedes tocar “Completar con IA” para probar otra vez.' : ''}</p>`;
+  }
 }
 
 /* ===== MIS PALABRAS ===== */
@@ -2113,7 +2143,7 @@ function openSettings(focus) {
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
   <details class="about" style="margin-top:16px"><summary>Acerca de Bambú y créditos</summary><p class="xs mute" style="margin-top:8px">Tu progreso y tus claves se guardan solo en este navegador. Listas: tus planes de estudio de chino (HSK 3.0) e inglés, y NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips). Diccionario: CC-CEDICT (CC BY-SA 4.0, MDBG). Trazos: Make Me a Hanzi y hanzi-writer (Arphic Public License, LGPL y MIT). Ejemplos HSK con audio: hsk-sentences-audio (CC BY-SA 4.0). Grabaciones de palabras chinas: Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez). Audio de palabras inglesas: Free Dictionary API.</p></details>
   <div class="row" style="margin-top:18px"><button class="btn pri" id="ssave">Guardar</button></div>
-  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 41</p>`;
+  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 42</p>`;
   const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" list="smlist" value="${esc(a.groqModel)}"><datalist id="smlist">${GROQ_PREF.map(m => `<option value="${m}">`).join('')}</datalist><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys. Si un modelo deja de existir, Bambú elige solo otro de tu cuenta.</p>`
     : p === 'gemini' ? `<label for="sk">Clave de Gemini</label><input type="password" id="sk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.geminiModel)}"><p class="small mute">Crea tu clave gratis en aistudio.google.com → Get API key.</p>`
     : `<label for="sk">Dirección de Ollama</label><input type="text" id="sk" value="${esc(a.ollamaUrl)}"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.ollamaModel)}"><p class="small mute">Instala Ollama, ejecuta <span class="kbd">ollama pull qwen2.5:7b</span> y permite el navegador con <span class="kbd">OLLAMA_ORIGINS=*</span> (ver README). Solo funciona en tu propia computadora.</p>`; };
