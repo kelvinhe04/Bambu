@@ -210,7 +210,9 @@ label{font-weight:700;font-size:14px;display:block;margin:12px 0 5px}
 .fzrow .row{margin-bottom:8px}
 .chip.sm{height:auto;min-width:0;padding:4px 10px;font-size:14px;min-height:30px}
 .ctx{max-width:640px;margin:10px auto 6px;padding:10px 14px;border-radius:12px;background:var(--bg2);font-size:18px;line-height:1.6;text-align:left}
-.ctx mark{background:color-mix(in srgb,var(--red) 18%,transparent);color:inherit;border-radius:5px;padding:0 3px;font-weight:700;box-shadow:inset 0 -2px 0 var(--red)}
+/* La palabra que estudias se marca con un puntito rojo debajo (estilo A que eligió Kelvin) */
+.ctx mark{background:none;color:inherit;border-radius:0;padding:0;font-weight:inherit;box-shadow:none;position:relative}
+.ctx mark:not(.gap)::after,.rbs mark::after{content:"";position:absolute;left:50%;bottom:-.32em;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--red);pointer-events:none}
 .ctx mark.gap{background:none;box-shadow:inset 0 -2px 0 var(--red);color:var(--red);letter-spacing:2px}
 .card.mine .ctx{margin:8px 0 4px;font-size:16px}
 .sess{display:flex;align-items:center;gap:12px;margin-bottom:14px}
@@ -337,7 +339,7 @@ dialog .in{padding:22px;max-height:88vh;overflow:auto}
 .rb rt{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:max(11px,.3em);font-weight:650;line-height:1.15;letter-spacing:0;padding:0 .18em .08em;text-transform:none}
 .bigh .rb rt{font-size:.21em}
 .rbs{line-height:2.1}
-.rbs mark,.ctx .rbs mark{display:inline-flex;padding:0;background:color-mix(in srgb,var(--red) 16%,transparent);box-shadow:inset 0 -2px 0 var(--red);border-radius:5px}
+.rbs mark,.ctx .rbs mark{display:inline-flex;padding:0;background:none;box-shadow:none;border-radius:0;position:relative;color:inherit}
 .rbs ruby{display:inline-flex;flex-direction:column-reverse;align-items:center;margin:0 .03em;vertical-align:bottom}
 .rbs mark,.ctx .rbs mark{vertical-align:bottom}
 .rbs rt{display:block;line-height:1.1;padding:0 .12em .1em}
@@ -449,7 +451,7 @@ textarea,input[type=text],input[type=search],input[type=password],input[type=num
 textarea:focus,input:focus,select:focus{outline:none;border-color:var(--red);box-shadow:0 0 0 4px color-mix(in srgb,var(--red) 16%,transparent)}
 label{font-weight:600;font-size:13.5px}
 .ctx{border-radius:14px;background:color-mix(in srgb,var(--bg2) 70%,var(--card));border:1px solid var(--line)}
-.ctx mark{background:color-mix(in srgb,var(--red) 16%,transparent);box-shadow:inset 0 -2px 0 var(--red)}
+.ctx mark{background:none;box-shadow:none}
 
 /* Repasar */
 .flash{min-height:360px;border-radius:26px}
