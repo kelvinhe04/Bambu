@@ -649,7 +649,23 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (a) { const k = a.dataset.act; if (k === 'search') openSearch(); else if (k === 'add') { if ($('#dlg').open) $('#dlg').close(); openAdd(); } else if (k === 'theme') cycleTheme(); else if (k === 'settings') openSettings(); return; }
   const g = e.target.closest('[data-go]'); if (g) { if ($('#dlg').open && g.closest('#dlg')) $('#dlg').close(); if (g.dataset.sub) prTab = g.dataset.sub; go(g.dataset.go); }
 });
+/* La app lleva sola la cuenta de los días: cuando terminas las palabras de un día, al día siguiente pasas solo al próximo.
+   Nunca avanza más de un día por fecha, así no se te juntan palabras nuevas. */
+function autoDay() {
+  const tk = todayKey(), moved = []; let ch = false;
+  for (const l of ['zh', 'en']) {
+    const t = S.tracks[l]; if (!t || t.level === 'mia') continue;
+    const dw = dayWords(l, t.day), done = dw.length > 0 && dw.every(x => card(x.id));
+    if (!done) { if (t.doneOn) { delete t.doneOn; ch = true; } continue; }
+    if (!t.doneOn) { t.doneOn = tk; ch = true; continue; }
+    if (t.doneOn < tk && t.day < maxDay(l)) { t.day++; delete t.doneOn; ch = true; moved.push(l); }
+  }
+  if (ch) save();
+  return moved;
+}
 function render() {
+  const moved = autoDay();
+  if (moved.length) { learnDay = null; selW = 0; setTimeout(() => toast(moved.map(l => (l === 'zh' ? 'Chino' : 'Inglés') + ': Día ' + S.tracks[l].day).join(' · ') + '. Nuevo día, nuevas palabras.', 4500), 400); }
   renderNav();
   ({ hoy: rHoy, aprender: rAprender, repasar: rRepasar, practicar: rPracticar, gramatica: rGram, libro: rLibro, mias: rMias, tutor: rTutor, examen: rExamen, progreso: rProgreso })[view]();
   if (view === 'progreso') { const lc = leechCard(S.lang); if (lc) { $('#v-progreso').insertAdjacentHTML('beforeend', lc); $('#leechNow').onclick = () => { const now = Date.now(); Object.keys(S.srs).filter(k => k.startsWith(S.lang + '|') && isLeech(k)).forEach(k => { S.srs[k].d = Math.min(S.srs[k].d, now); }); save(); rv = null; go('repasar'); }; } }
@@ -705,7 +721,7 @@ function rHoy() {
         <div class="hstat"><b>${due}</b><span>repasos</span></div>
         <div class="hstat"><b>${streak()}</b><span>${streak() === 1 ? 'día seguido' : 'días seguidos'}</span></div>
       </div>
-      <div class="row"><button class="btn" data-go="${learned < dw.length ? 'aprender' : 'repasar'}">${learned < dw.length ? 'Aprender las de hoy' : 'Repasar ahora'}</button>${due && learned < dw.length ? `<button class="btn ghost" data-go="repasar">Repasar ${due}</button>` : ''}</div>
+      <div class="row">${due ? `<button class="btn" data-go="repasar">Repasar ${due} primero</button>${learned < dw.length ? `<button class="btn ghost" data-go="aprender">Luego las nuevas</button>` : ''}` : `<button class="btn" data-go="${learned < dw.length ? 'aprender' : 'practicar'}">${learned < dw.length ? 'Aprender las de hoy' : 'Practicar'}</button>`}</div>
     </div>
     ${first ? `<div class="paper" id="heroWord" title="Toca para escuchar">
       <div class="lbl">Palabra del día</div>
@@ -723,7 +739,7 @@ function rHoy() {
         <h2>Tus dos ritmos</h2>
         ${['zh', 'en'].map(l => { const tt = S.tracks[l], dw2 = dayWords(l), ln = dw2.filter(w => card(w.id)).length, pct = 100 * (tt.day - 1) / maxDay(l); return `<div class="track"><div class="row"><b class="sp">${l === 'zh' ? '中文 · ' : 'English · '}${esc(levelName(l, tt.level))}</b><span class="small mute">${pct.toFixed(0)}%</span></div><div class="meter" style="margin:6px 0"><i style="width:${pct.toFixed(1)}%"></i></div><div class="small mute">Día ${tt.day} de ${maxDay(l)} · hoy ${ln}/${dw2.length} nuevas · ${dueIds(l).length} repasos</div></div>`; }).join('')}
         ${L === 'zh' && t.level === '1-3' && learned >= dw.length && dw.length && t.day >= maxDay(L) ? `<button class="btn pri" id="toHsk4" style="margin-top:6px">${ic('check')}Terminé el repaso: pasar a HSK 4</button>` : ''}
-        ${learned >= dw.length && dw.length && t.day < maxDay(L) ? `<button class="btn pri" id="nextDay" style="margin-top:6px">${ic('check')}Terminé: pasar al Día ${t.day + 1}</button>` : ''}
+        ${learned >= dw.length && dw.length && t.day < maxDay(L) ? `<p class="small" style="margin:8px 0 4px">${ic('check', 'width:14px;height:14px;vertical-align:-2px')} Listo por hoy. Mañana pasas solo al Día ${t.day + 1}.</p><button class="btn sm ghost" id="nextDay">Empezar el Día ${t.day + 1} ahora</button>` : ''}
       </div>
       <div class="card newcard"><div class="row"><span class="gi">${ic('plus')}</span><div class="sp"><b>¿Encontraste una palabra que no sabes?</b><div class="small mute">Pega la frase, toca la palabra y queda en tu repaso con su contexto.</div></div><button class="btn pri sm" data-act="add">Agregar</button></div>${mineRows(L).length ? `<div class="xs mute" style="margin-top:6px">${mineRows(L).length} en <button class="linkish" data-go="mias">Mis palabras</button></div>` : ''}</div>
       <div class="card">
@@ -743,7 +759,7 @@ function rHoy() {
   </details>`;
   const hw = $('#heroWord'); if (hw && first) hw.onclick = () => speak(first.h, L);
   const h4 = $('#toHsk4'); if (h4) h4.onclick = () => { t.level = '4'; t.day = 1; t.per = 15; save(); confetti(); toast('¡Repaso de HSK 1-3 completo! Ahora sigues con HSK 4, 15 palabras al día.'); render(); };
-  const nd = $('#nextDay'); if (nd) nd.onclick = () => { t.day++; save(); confetti(); toast('¡Día ' + (t.day - 1) + ' completo! Ahora estás en el Día ' + t.day + '.'); render(); };
+  const nd = $('#nextDay'); if (nd) nd.onclick = () => { t.day++; delete t.doneOn; learnDay = null; save(); confetti(); toast('¡Día ' + (t.day - 1) + ' completo! Ahora estás en el Día ' + t.day + '.'); render(); };
   if (done === goals.length && S.cele !== todayKey() + L) { S.cele = todayKey() + L; save(); confetti(); }
 }
 
@@ -848,6 +864,9 @@ function rRepasar() {
     const next = Object.keys(S.srs).filter(k => k.startsWith(L + '|')).map(k => S.srs[k].d).sort((a, b) => a - b)[0];
     el.innerHTML = `<div class="head"><h1 class="sp">Repasar</h1>${undoBtn}</div><div class="card empty"><div class="hz">好</div><h2 style="margin-top:12px">No tienes repasos pendientes</h2><p class="mute">${rv.done ? `Hiciste ${rv.done} ${rv.done === 1 ? 'repaso' : 'repasos'} y acertaste ${Math.round(100 * rv.ok / rv.done)}%. ` : ''}${next ? 'El próximo vence ' + new Date(next).toLocaleString('es', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : 'Pasa palabras a repaso desde Aprender.'}</p><div class="row" style="justify-content:center"><button class="btn pri" data-go="aprender">Aprender palabras nuevas</button><button class="btn" data-go="practicar">Practicar</button></div></div>`;
     if (rv.done && !rv.cele) { rv.cele = true; confetti(); }
+    const tN = S.tracks[L], leftN = tN.level === 'mia' ? 0 : dayWords(L, tN.day).filter(x => !card(x.id)).length;
+    if (leftN) { const pb = el.querySelector('.empty [data-go="aprender"]'); if (pb) pb.textContent = `Seguir con las ${leftN} nuevas del Día ${tN.day}`; }
+    if (rv.done && leftN && !rv.toNew) { rv.toNew = true; setTimeout(() => { if (view === 'repasar' && !$('#dlg').open) { learnDay = null; selW = 0; toast(`Repasos listos. Ahora las ${leftN} palabras nuevas del Día ${tN.day}.`, 4000); go('aprender'); } }, 1800); }
     bindUndo(); return;
   }
   const w = wordById(rv.cur.id); if (!w) { delete S.srs[rv.cur.id]; save(); rv.cur = null; return rRepasar(); }
@@ -2156,7 +2175,7 @@ function openSettings(focus) {
   <textarea id="sbk" placeholder="Pega aquí un respaldo para restaurarlo" style="margin-top:8px;min-height:60px"></textarea>
   <details class="about" style="margin-top:16px"><summary>Acerca de Bambú y créditos</summary><p class="xs mute" style="margin-top:8px">Tu progreso y tus claves se guardan solo en este navegador. Listas: tus planes de estudio de chino (HSK 3.0) e inglés, y NAWL (CC BY-SA 4.0, Browne, Culligan y Phillips). Diccionario: CC-CEDICT (CC BY-SA 4.0, MDBG). Trazos: Make Me a Hanzi y hanzi-writer (Arphic Public License, LGPL y MIT). Ejemplos HSK con audio: hsk-sentences-audio (CC BY-SA 4.0). Grabaciones de palabras chinas: Audio-CMN (CC BY-SA 4.0, Yue Tan, Chen Wang, Hugo Lopez). Audio de palabras inglesas: Free Dictionary API.</p></details>
   <div class="row" style="margin-top:18px"><button class="btn pri" id="ssave">Guardar</button></div>
-  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 44</p>`;
+  <p style="font-size:12px;margin-top:10px;text-align:center;color:var(--mute)">Versión 45</p>`;
   const pf = () => { const p = $('#sap').value; $('#sapf').innerHTML = p === 'groq' ? `<label for="sk">Clave de Groq</label><input type="password" id="sk" value="${esc(a.groqKey)}" placeholder="gsk_…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" list="smlist" value="${esc(a.groqModel)}"><datalist id="smlist">${GROQ_PREF.map(m => `<option value="${m}">`).join('')}</datalist><p class="small mute">Crea tu clave gratis en console.groq.com → API Keys. Si un modelo deja de existir, Bambú elige solo otro de tu cuenta.</p>`
     : p === 'gemini' ? `<label for="sk">Clave de Gemini</label><input type="password" id="sk" value="${esc(a.geminiKey)}" placeholder="AIza…" autocomplete="off"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.geminiModel)}"><p class="small mute">Crea tu clave gratis en aistudio.google.com → Get API key.</p>`
     : `<label for="sk">Dirección de Ollama</label><input type="text" id="sk" value="${esc(a.ollamaUrl)}"><label for="sm">Modelo</label><input type="text" id="sm" value="${esc(a.ollamaModel)}"><p class="small mute">Instala Ollama, ejecuta <span class="kbd">ollama pull qwen2.5:7b</span> y permite el navegador con <span class="kbd">OLLAMA_ORIGINS=*</span> (ver README). Solo funciona en tu propia computadora.</p>`; };
@@ -2386,6 +2405,14 @@ applyTheme();
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.theme === 'auto') applyTheme(); }); } catch (e) {}
 const h0 = (location.hash || '').slice(1), alias = { trazos: 'practicar', hablar: 'practicar' };
 view = NAV.some(n => n[0] === (alias[h0] || h0)) ? (alias[h0] || h0) : 'hoy';
+/* Al abrir la app empieza por los repasos que ya tocan; después te lleva a las palabras nuevas */
+if ((!h0 || h0 === 'hoy') && S.setup) { autoDay(); if (dueIds(S.lang).length) view = 'repasar'; }
+let openDay = todayKey();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || todayKey() === openDay) return;
+  openDay = todayKey(); rv = null; if ($('#dlg').open) return render();
+  autoDay(); go(dueIds(S.lang).length ? 'repasar' : view === 'repasar' ? 'aprender' : view);
+});
 if (alias[h0]) prTab = h0;
 $$('main > section').forEach(s => s.hidden = s.id !== 'v-' + view);
 setLang(S.lang);
